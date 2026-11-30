@@ -1,0 +1,16 @@
+@startuml
+start
+:Sélectionner un site patrimonial;
+repeat
+  :Saisir date, créneau, effectif et guide optionnel;
+repeat while (FormState valide ?) is (Non)
+:Calculer montant = (tarifEntree * nb) + tarifGuide;
+if (Mode de paiement ?) then (Wave / Orange Money)
+  :Simuler paiement mobile (statut = CONFIRMEE);
+else (SUR_PLACE)
+  :Règlement différé au guichet (statut = EN_ATTENTE);
+endif
+:Enregistrer via API REST et en cache SharedPreferences;
+:Générer et afficher le billet QR Code (ZIG-xxxxx);
+stop
+@enduml

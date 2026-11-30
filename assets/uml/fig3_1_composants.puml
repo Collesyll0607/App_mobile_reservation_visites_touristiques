@@ -1,0 +1,16 @@
+@startuml
+package "Application Flutter (Android / Web)" {
+  [Écrans UI Material 3] --> [Services applicatifs Dart]
+  [Services applicatifs Dart] --> [Client HTTP]
+  [Services applicatifs Dart] ..> [SharedPreferences]
+}
+package "API Spring Boot 3 (Java 21)" {
+  [Contrôleurs REST] --> [PatrimoineServiceImpl & MapStruct]
+  [PatrimoineServiceImpl & MapStruct] --> [Repositories JPA]
+  [Contrôleurs REST] ..> [Repositories JPA]
+  [Contrôleurs REST] ..> [GlobalExceptionHandler & BCrypt]
+}
+database "MySQL 8 (Aiven)" as DB
+[Client HTTP] --> [Contrôleurs REST] : HTTPS / JSON
+[Repositories JPA] --> DB : JDBC / SSL
+@enduml

@@ -1,0 +1,19 @@
+@startuml
+actor "Guide touristique" as G
+participant "GuideDashboardScreen" as UI
+participant "ReservationMobileController" as Ctrl
+database "MySQL 8" as DB
+G -> UI : Saisit PIN local (2026) et référence billet
+UI -> Ctrl : PUT /api/reservations/{code}/statut {statut: EFFECTUEE}
+Ctrl -> DB : findByCodeReservation(code)
+DB --> Ctrl : ReservationMobile
+alt statut == EFFECTUEE
+  Ctrl --> UI : HTTP 409 Conflict (ReservationAlreadyUsedException)
+  UI --> G : Message de refus (billet déjà validé)
+else statut == CONFIRMEE ou EN_ATTENTE
+  Ctrl -> DB : UPDATE statut = 'EFFECTUEE'
+  DB --> Ctrl : OK
+  Ctrl --> UI : HTTP 200 OK
+  UI --> G : Validation confirmée et mise à jour des statistiques
+end
+@enduml

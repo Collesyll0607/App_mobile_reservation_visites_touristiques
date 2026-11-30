@@ -1,0 +1,24 @@
+@startuml
+node "Terminal utilisateur
+(Android / Navigateur)" as Client {
+  artifact "Application Flutter"
+  artifact "SharedPreferences"
+}
+node "Render : casamance-frontend
+(Docker Nginx Alpine)" as Front {
+  artifact "Flutter Web SPA"
+  component "Reverse Proxy /api/ (SNI)"
+}
+node "Render : casamance-backend
+(Docker JRE 21 Alpine)" as Back {
+  artifact "ms-patrimoine.jar
+(Spring Boot 3.2.5)"
+}
+node "Aiven Cloud" as Aiven {
+  database "MySQL 8"
+}
+Client <--> Front : HTTPS
+Front <--> Back : HTTPS /api/ (SNI)
+Client <..> Back : HTTPS direct (Android)
+Back <--> Aiven : JDBC over SSL/TLS
+@enduml

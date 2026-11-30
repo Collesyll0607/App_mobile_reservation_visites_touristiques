@@ -1,0 +1,55 @@
+@startuml
+class Patrimoine {
+  - id : Long
+  - codePatrimoine : String
+  - nomPatrimoine : String
+  - descriptionPatrimoine : String
+  - historiquePatrimoine : String
+  - adressePatrimoine : String
+  - capacitePatrimoine : int
+  - latitudePatrimoine : Double
+  - longitudePatrimoine : Double
+}
+class ReservationMobile {
+  - id : Long
+  - patrimoineId : Long
+  - nomPatrimoine : String
+  - nomTouriste : String
+  - dateVisite : String
+  - creneauHoraire : String
+  - nombrePersonnes : int
+  - nomGuide : String
+  - montantTotal : double
+  - modePaiement : String
+  - statut : String
+  - codeReservation : String
+}
+class AvisMobile {
+  - id : Long
+  - patrimoineId : Long
+  - auteur : String
+  - note : int
+  - commentaire : String
+  - datePublication : String
+}
+class UtilisateurBdd {
+  - id : Long
+  - username : String
+  - password : String
+  - prenom : String
+  - nom : String
+  - email : String
+  - role : String
+}
+class CompteMobile {
+  - id : Long
+  - nomComplet : String
+  - email : String
+  - motDePasse : String
+  - role : String
+  - tarifGuideJournalier : Double
+}
+Patrimoine "1" .. "0..*" ReservationMobile : patrimoineId
+Patrimoine "1" .. "0..*" AvisMobile : patrimoineId
+UtilisateurBdd .. CompteMobile : email
+@enduml

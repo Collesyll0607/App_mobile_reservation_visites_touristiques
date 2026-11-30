@@ -1,0 +1,24 @@
+@startuml
+actor Touriste
+participant "BookingFormScreen
+& PaymentScreen" as UI
+participant "ReservationService
+(Flutter)" as Svc
+participant "ReservationMobileController
+(Spring Boot)" as Ctrl
+database "MySQL 8 (Aiven)" as DB
+Touriste -> UI : Remplit le formulaire et valide
+UI -> UI : validate() [FormState] + calcul montant
+Touriste -> UI : Choisit Wave / Orange Money / SUR_PLACE
+UI -> Svc : save(reservation) [code ZIG-xxxxx]
+Svc -> Ctrl : POST /api/reservations (JSON)
+alt Réseau actif
+  Ctrl -> DB : INSERT INTO reservations_mobile
+  DB --> Ctrl : Entité persistée
+  Ctrl --> Svc : HTTP 201 Created
+else Échec réseau / timeout
+  Svc -> Svc : Sauvegarde locale SharedPreferences
+end
+Svc --> UI : Réservation enregistrée
+UI --> Touriste : Affiche TicketQrScreen (QrImageView)
+@enduml

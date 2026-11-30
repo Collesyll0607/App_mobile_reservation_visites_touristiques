@@ -1,0 +1,43 @@
+@startuml
+left to right direction
+skinparam monochrome false
+skinparam packageBorderColor #145C42
+skinparam usecaseBorderColor #111111
+skinparam usecaseBackgroundColor #FFFFFF
+actor "Touriste" as T
+actor "Guide touristique" as G
+rectangle "Système de découverte et de réservation de visites en Casamance" {
+  usecase "S'inscrire / Se connecter" as UC1
+  usecase "Consulter le catalogue et les fiches" as UC2
+  usecase "Calculer la distance (Haversine)" as UC3
+  usecase "Explorer la carte et l'itinéraire" as UC4
+  usecase "Gérer les favoris (hors ligne)" as UC5
+  usecase "Publier un avis et une note" as UC6
+  usecase "Réserver une visite guidée" as UC7
+  usecase "Valider le formulaire (FormState)" as UC8
+  usecase "Choisir un guide local" as UC9
+  usecase "Payer (Wave / OM / Sur place)" as UC10
+  usecase "Consulter son billet QR Code" as UC11
+  usecase "Annuler une réservation" as UC12
+  usecase "Accéder à l'espace guide (PIN)" as UC13
+  usecase "Rechercher et valider un billet" as UC14
+  usecase "Contrôler l'anti-rejeu serveur" as UC15
+  usecase "Consulter les statistiques / caisse" as UC16
+}
+T -- UC1
+T -- UC2
+T -- UC4
+T -- UC5
+T -- UC6
+T -- UC7
+T -- UC11
+T -- UC12
+UC2 ..> UC3 : <<include>>
+UC7 ..> UC8 : <<include>>
+UC9 ..> UC7 : <<extend>>
+UC7 ..> UC10 : <<include>>
+G -- UC13
+G -- UC14
+G -- UC16
+UC14 ..> UC15 : <<include>>
+@enduml

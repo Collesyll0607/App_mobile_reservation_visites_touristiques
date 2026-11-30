@@ -1,0 +1,36 @@
+@startuml
+package "lib (Flutter)" {
+  package "core" {
+    [config]
+    [models]
+    [theme]
+    [utils]
+    [widgets]
+  }
+  package "features_colle" {
+    [auth]
+    [catalogue]
+    [map]
+    [reviews]
+    [splash]
+  }
+  package "features_thiamba" {
+    [reservation]
+    [payment]
+    [ticketing]
+    [guide]
+    [my_bookings]
+    [favorites]
+    [services]
+  }
+}
+package "sn.zig.patrimoine (Spring Boot)" {
+  package "controller" {}
+  package "exception" {}
+  package "service" {}
+  package "dto" {}
+  package "mappers" {}
+  package "repository" {}
+  package "model" {}
+}
+@enduml

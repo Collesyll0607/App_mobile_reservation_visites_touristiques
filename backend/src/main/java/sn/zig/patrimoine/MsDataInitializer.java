@@ -112,10 +112,11 @@ public class MsDataInitializer implements CommandLineRunner {
         }
 
         if (compteMobileRepository.count() == 0) {
+            BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
             compteMobileRepository.save(CompteMobile.builder()
                     .nomComplet("Collé Syll (Touriste)")
                     .email("touriste@uasz.sn")
-                    .motDePasse("123456")
+                    .motDePasse(encoder.encode("123456"))
                     .telephone("+221 77 123 45 67")
                     .role("TOURISTE")
                     .languesParlees("Français, Wolof")
@@ -124,14 +125,14 @@ public class MsDataInitializer implements CommandLineRunner {
             compteMobileRepository.save(CompteMobile.builder()
                     .nomComplet("Mamadou Lamine Diedhiou")
                     .email("guide@uasz.sn")
-                    .motDePasse("123456")
+                    .motDePasse(encoder.encode("123456"))
                     .telephone("+221 77 412 34 56")
                     .role("GUIDE")
                     .languesParlees("Français, Diola, Wolof, Anglais")
                     .tarifGuideJournalier(10000.0)
                     .build());
 
-            System.out.println(">>> [ms-patrimoine] Comptes initiaux insérés dans MySQL (table comptes_mobile) !");
+            System.out.println(">>> [ms-patrimoine] Comptes initiaux insérés dans MySQL (table comptes_mobile, BCrypt) !");
         }
 
         if (avisMobileRepository.count() == 0) {

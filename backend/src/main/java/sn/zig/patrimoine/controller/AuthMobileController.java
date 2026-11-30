@@ -18,7 +18,7 @@ import java.util.Optional;
 
 /**
  * Contrôleur REST d'authentification pour l'application mobile Flutter (Pôle 1 : Collé SYLL)
- * Synchronisé avec la table principale 'utilisateurs' (BCrypt) et 'comptes_mobile' de patrimoinedb.
+ * Synchronisé avec la table principale 'utilisateurs' (BCrypt) et 'comptes_mobile' (BCrypt).
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -30,9 +30,50 @@ public class AuthMobileController {
     private final CompteMobileRepository compteRepository;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
+    private boolean isBcryptHash(String value) {
+        return value != null && (value.startsWith("$2a$") || value.startsWith("$2b$") || value.startsWith("$2y$"));
+    }
+
+    private boolean verifyPassword(String rawPassword, String storedPassword) {
+        if (rawPassword == null || storedPassword == null) {
+            return false;
+        }
+        if (isBcryptHash(storedPassword)) {
+            return passwordEncoder.matches(rawPassword, storedPassword);
+        }
+        return storedPassword.equals(rawPassword);
+    }
+
+    private Map<String, Object> toSafeUserMap(UtilisateurBdd u) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", u.getId());
+        map.put("username", u.getUsername());
+        map.put("nomComplet", ((u.getPrenom() != null ? u.getPrenom() + " " : "")
+                + (u.getNom() != null ? u.getNom() : "")).trim());
+        map.put("email", u.getEmail());
+        map.put("telephone", u.getTelephone() != null ? u.getTelephone() : "");
+        map.put("role", u.getRole() != null ? u.getRole() : "TOURISTE");
+        map.put("languesParlees", u.getLangues() != null ? u.getLangues() : "Français");
+        return map;
+    }
+
+    private Map<String, Object> toSafeCompteMap(CompteMobile c) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", c.getId());
+        map.put("nomComplet", c.getNomComplet());
+        map.put("email", c.getEmail());
+        map.put("telephone", c.getTelephone() != null ? c.getTelephone() : "");
+        map.put("role", c.getRole() != null ? c.getRole() : "TOURISTE");
+        map.put("languesParlees", c.getLanguesParlees() != null ? c.getLanguesParlees() : "Français");
+        map.put("tarifGuideJournalier", c.getTarifGuideJournalier());
+        return map;
+    }
+
     @GetMapping("/users")
-    public List<UtilisateurBdd> getAllUsers() {
-        return utilisateurBddRepository.findAll();
+    public List<Map<String, Object>> getAllUsers() {
+        return utilisateurBddRepository.findAll().stream()
+                .map(this::toSafeUserMap)
+                .toList();
     }
 
     @PostMapping("/login")
@@ -48,27 +89,26 @@ public class AuthMobileController {
 
         if (optUser.isPresent()) {
             UtilisateurBdd u = optUser.get();
-            boolean matchBcrypt = false;
-            try {
-                matchBcrypt = passwordEncoder.matches(password, u.getPassword());
-            } catch (Exception ignored) {}
-
-            if (matchBcrypt || u.getPassword().equals(password)) {
-                Map<String, Object> response = new HashMap<>();
-                response.put("id", u.getId());
-                response.put("nomComplet", (u.getPrenom() != null ? u.getPrenom() + " " : "") + (u.getNom() != null ? u.getNom() : ""));
-                response.put("email", u.getEmail());
-                response.put("telephone", u.getTelephone() != null ? u.getTelephone() : "");
+            if (verifyPassword(password, u.getPassword())) {
+                if (!isBcryptHash(u.getPassword())) {
+                    u.setPassword(passwordEncoder.encode(password));
+                    utilisateurBddRepository.save(u);
+                }
+                Map<String, Object> response = toSafeUserMap(u);
                 response.put("role", "TOURISTE");
-                response.put("languesParlees", u.getLangues() != null ? u.getLangues() : "Français");
                 return ResponseEntity.ok(response);
             }
         }
 
-        // 2. Recherche complémentaire dans 'comptes_mobile'
+        // 2. Recherche complémentaire dans 'comptes_mobile' (avec migration transparente vers BCrypt)
         Optional<CompteMobile> optMobile = compteRepository.findByEmailIgnoreCase(identifiant);
-        if (optMobile.isPresent() && optMobile.get().getMotDePasse().equals(password)) {
-            return ResponseEntity.ok(optMobile.get());
+        if (optMobile.isPresent() && verifyPassword(password, optMobile.get().getMotDePasse())) {
+            CompteMobile c = optMobile.get();
+            if (!isBcryptHash(c.getMotDePasse())) {
+                c.setMotDePasse(passwordEncoder.encode(password));
+                compteRepository.save(c);
+            }
+            return ResponseEntity.ok(toSafeCompteMap(c));
         }
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -82,13 +122,16 @@ public class AuthMobileController {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "L'email est obligatoire."));
         }
+        if (nouveau.getMotDePasse() == null || nouveau.getMotDePasse().isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Le mot de passe est obligatoire."));
+        }
         if (utilisateurBddRepository.findByEmailIgnoreCase(email).isPresent()
                 || compteRepository.findByEmailIgnoreCase(email).isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("message", "Un compte existe déjà avec cet email dans MySQL."));
         }
 
-        // Découpage Prénom / Nom pour la table 'utilisateurs'
         String nomComplet = nouveau.getNomComplet() != null ? nouveau.getNomComplet().trim() : "Touriste";
         String prenom = nomComplet;
         String nom = "Visiteur";
@@ -98,10 +141,11 @@ public class AuthMobileController {
             nom = nomComplet.substring(idx + 1).trim();
         }
         String baseUsername = email.split("@")[0] + "_" + (System.currentTimeMillis() % 1000);
+        String hashedPassword = passwordEncoder.encode(nouveau.getMotDePasse());
 
         UtilisateurBdd u = UtilisateurBdd.builder()
                 .username(baseUsername)
-                .password(passwordEncoder.encode(nouveau.getMotDePasse()))
+                .password(hashedPassword)
                 .prenom(prenom)
                 .nom(nom)
                 .email(email)
@@ -115,16 +159,13 @@ public class AuthMobileController {
         UtilisateurBdd savedBdd = utilisateurBddRepository.save(u);
 
         nouveau.setEmail(email);
+        nouveau.setMotDePasse(hashedPassword);
         nouveau.setRole("TOURISTE");
         compteRepository.save(nouveau);
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("id", savedBdd.getId());
+        Map<String, Object> response = toSafeUserMap(savedBdd);
         response.put("nomComplet", nomComplet);
-        response.put("email", savedBdd.getEmail());
-        response.put("telephone", savedBdd.getTelephone() != null ? savedBdd.getTelephone() : "");
         response.put("role", "TOURISTE");
-        response.put("languesParlees", savedBdd.getLangues() != null ? savedBdd.getLangues() : "Français");
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -133,6 +174,12 @@ public class AuthMobileController {
         String identifiant = payload.getOrDefault("email", "").trim();
         String newPass = payload.getOrDefault("nouveauMotDePasse", "").trim();
 
+        if (identifiant.isBlank() || newPass.isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "L'email et le nouveau mot de passe sont obligatoires."));
+        }
+
+        String hashedPassword = passwordEncoder.encode(newPass);
         boolean found = false;
 
         Optional<UtilisateurBdd> optUser = utilisateurBddRepository.findByEmailIgnoreCase(identifiant);
@@ -141,7 +188,7 @@ public class AuthMobileController {
         }
         if (optUser.isPresent()) {
             UtilisateurBdd u = optUser.get();
-            u.setPassword(passwordEncoder.encode(newPass));
+            u.setPassword(hashedPassword);
             utilisateurBddRepository.save(u);
             found = true;
         }
@@ -149,7 +196,7 @@ public class AuthMobileController {
         Optional<CompteMobile> optMobile = compteRepository.findByEmailIgnoreCase(identifiant);
         if (optMobile.isPresent()) {
             CompteMobile c = optMobile.get();
-            c.setMotDePasse(newPass);
+            c.setMotDePasse(hashedPassword);
             compteRepository.save(c);
             found = true;
         }

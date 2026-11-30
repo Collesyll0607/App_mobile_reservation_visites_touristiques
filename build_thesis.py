@@ -1,43 +1,46 @@
 """
-Générateur du Mémoire Officiel d'Ingénierie Logicielle (Licence 3)
-Université Assane Seck de Ziguinchor (UASZ)
+Générateur du rapport final de Projet Opérationnel (PDF + DOCX)
+Université Assane Seck de Ziguinchor — Licence en Ingénierie Informatique (Génie Logiciel)
 Auteurs : Collé SYLL (202300489) & Ndeye Thiamba FAYE (202300488)
-Encadrant : M. Lamine FATY, Enseignant-Chercheur, Département Informatique
+Encadrant : M. Lamine FATY
+
+Charte visuelle stricte : Noir (#111111) et Vert foncé institutionnel (#145C42).
+Contenu 100 % aligné sur le code source réel, les 10 diagrammes UML fidèles (assets/uml/)
+et les 6 captures réelles de l'application déployée (assets/screenshots_real/).
 """
 
 import os
 import pypdf
 import docx
-from docx.shared import Inches as DocxInches, Pt as DocxPt, RGBColor as DocxRGBColor
+from docx.shared import Inches as DInches, Pt as DPt, RGBColor as DRGB
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
-from reportlab.lib.units import mm, cm
+from reportlab.lib.units import mm
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether, Image as RLImage, HRFlowable
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+    PageBreak, Image as RLImage, HRFlowable, KeepTogether
 )
 from reportlab.pdfgen import canvas
 
-# Couleurs de la charte UASZ
-COLOR_PRIMARY = colors.HexColor("#145C42")       # Vert forêt UASZ
-COLOR_PRIMARY_LIGHT = colors.HexColor("#EBF5F0") # Vert d'eau très clair
-COLOR_ACCENT = colors.HexColor("#C8754D")        # Ocre Casamance
-COLOR_ACCENT_LIGHT = colors.HexColor("#FDF3EE")  # Ocre pastel
-COLOR_DARK = colors.HexColor("#1E293B")          # Texte anthracite
-COLOR_MUTED = colors.HexColor("#64748B")         # Gris légende
-COLOR_BORDER = colors.HexColor("#CBD5E1")        # Bordures fines
-COLOR_BG_LIGHT = colors.HexColor("#F8FAF9")      # Fond alterné
+# Charte stricte : Noir et Vert foncé uniquement
+C_GREEN = colors.HexColor("#145C42")
+C_BLACK = colors.HexColor("#111111")
+C_GRAY = colors.HexColor("#444444")
+C_BORDER = colors.HexColor("#CCCCCC")
+C_ROW_ALT = colors.HexColor("#F4F8F6")
+C_CODE_BG = colors.HexColor("#F7F9F8")
 
-class AcademicNumberedCanvas(canvas.Canvas):
-    """
-    Gestionnaire de canevas ReportLab à deux passes :
-    - Numérotation dynamique exacte : 'Page X / Y'
-    - En-tête courant avec filet séparateur (masqué sur la couverture)
-    - Pied de page académique avec rappel d'affiliation (UASZ / Licence Génie Logiciel)
-    """
+DOCX_GREEN = DRGB(0x14, 0x5C, 0x42)
+DOCX_BLACK = DRGB(0x11, 0x11, 0x11)
+
+
+class SoberAcademicCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._saved_page_states = []
@@ -47,210 +50,260 @@ class AcademicNumberedCanvas(canvas.Canvas):
         self._startPage()
 
     def save(self):
-        num_pages = len(self._saved_page_states)
+        total = len(self._saved_page_states)
         for state in self._saved_page_states:
             self.__dict__.update(state)
-            self.draw_decorations(num_pages)
+            self.draw_header_footer(total)
             super().showPage()
         super().save()
 
-    def draw_decorations(self, total_pages):
-        # Ne rien afficher sur la page de couverture
+    def draw_header_footer(self, total_pages):
         if self._pageNumber == 1:
             return
-
         self.saveState()
-        self.setFont("Helvetica", 8)
-        self.setFillColor(COLOR_MUTED)
-
-        # En-tête académique
-        self.drawString(20*mm, 283*mm, "UASZ — Licence en Ingénierie Informatique (Génie Logiciel)")
-        self.drawRightString(190*mm, 283*mm, "Mémoire de Projet Opérationnel")
-        self.setStrokeColor(COLOR_BORDER)
+        self.setFont("Times-Italic", 8.5)
+        self.setFillColor(C_GRAY)
+        self.setStrokeColor(C_BORDER)
         self.setLineWidth(0.5)
-        self.line(20*mm, 280*mm, 190*mm, 280*mm)
-
-        # Pied de page académique
         self.line(20*mm, 16*mm, 190*mm, 16*mm)
-        self.drawString(20*mm, 12*mm, "Plateforme Touristique & Culturelle en Casamance (Flutter & Spring Boot)")
-        page_str = f"Page {self._pageNumber} / {total_pages}"
-        self.drawRightString(190*mm, 12*mm, page_str)
-
+        self.drawString(20*mm, 11.5*mm, "Projet opérationnel — UASZ / Licence en Ingénierie Informatique")
+        self.drawRightString(190*mm, 11.5*mm, f"Page {self._pageNumber - 1} / {total_pages - 1}")
         self.restoreState()
 
 
 def get_styles():
     base = getSampleStyleSheet()
     s = {}
+    s['cover_univ'] = ParagraphStyle('CU', parent=base['Normal'], fontName='Times-Bold', fontSize=16, leading=20, textColor=C_GREEN, alignment=1, spaceAfter=10)
+    s['cover_dept'] = ParagraphStyle('CD', parent=base['Normal'], fontName='Times-Bold', fontSize=11.5, leading=16, textColor=C_BLACK, alignment=1, spaceAfter=6)
+    s['cover_title'] = ParagraphStyle('CT', parent=base['Normal'], fontName='Times-Bold', fontSize=12.5, leading=17, textColor=C_BLACK, alignment=1, spaceBefore=6, spaceAfter=18)
+    s['cover_meta'] = ParagraphStyle('CM', parent=base['Normal'], fontName='Times-Roman', fontSize=10.5, leading=15, textColor=C_BLACK, alignment=0)
+    s['cover_year'] = ParagraphStyle('CY', parent=base['Normal'], fontName='Times-Bold', fontSize=11, leading=14, textColor=C_BLACK, alignment=1)
 
-    s['cover_univ'] = ParagraphStyle(
-        'CoverUniv', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=15, leading=19,
-        textColor=COLOR_PRIMARY, alignment=1, spaceAfter=6
-    )
-    s['cover_dept'] = ParagraphStyle(
-        'CoverDept', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=10.5, leading=14,
-        textColor=COLOR_DARK, alignment=1, spaceAfter=14
-    )
-    s['cover_type'] = ParagraphStyle(
-        'CoverType', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=12, leading=15,
-        textColor=COLOR_ACCENT, alignment=1, spaceAfter=8
-    )
-    s['cover_title'] = ParagraphStyle(
-        'CoverTitle', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=13, leading=17,
-        textColor=COLOR_PRIMARY, alignment=1, spaceAfter=14
-    )
-    s['cover_meta'] = ParagraphStyle(
-        'CoverMeta', parent=base['Normal'],
-        fontName='Helvetica', fontSize=9.5, leading=13.5,
-        textColor=COLOR_DARK, alignment=0
-    )
-    s['cover_sub'] = ParagraphStyle(
-        'CoverSub', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=10, leading=13,
-        textColor=COLOR_PRIMARY, alignment=1
-    )
-
-    s['h1'] = ParagraphStyle(
-        'AcadH1', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=13.5, leading=17,
-        textColor=COLOR_PRIMARY, spaceBefore=10, spaceAfter=6, keepWithNext=True
-    )
-    s['h2'] = ParagraphStyle(
-        'AcadH2', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=11, leading=14.5,
-        textColor=COLOR_PRIMARY, spaceBefore=8, spaceAfter=4, keepWithNext=True
-    )
-    s['h3'] = ParagraphStyle(
-        'AcadH3', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=9.5, leading=13,
-        textColor=COLOR_ACCENT, spaceBefore=6, spaceAfter=3, keepWithNext=True
-    )
-    s['body'] = ParagraphStyle(
-        'AcadBody', parent=base['Normal'],
-        fontName='Helvetica', fontSize=9.2, leading=13.2,
-        textColor=COLOR_DARK, alignment=4, spaceAfter=5
-    )
-    s['body_bold'] = ParagraphStyle(
-        'AcadBodyBold', parent=s['body'],
-        fontName='Helvetica-Bold'
-    )
-    s['bullet'] = ParagraphStyle(
-        'AcadBullet', parent=s['body'],
-        leftIndent=12, firstLineIndent=-8, spaceAfter=3
-    )
-    s['th'] = ParagraphStyle(
-        'AcadTH', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=8, leading=10.5,
-        textColor=colors.white, alignment=1
-    )
-    s['td'] = ParagraphStyle(
-        'AcadTD', parent=base['Normal'],
-        fontName='Helvetica', fontSize=8, leading=10.5,
-        textColor=COLOR_DARK, alignment=0
-    )
-    s['td_center'] = ParagraphStyle(
-        'AcadTDCenter', parent=s['td'], alignment=1
-    )
-    s['td_code'] = ParagraphStyle(
-        'AcadTDCode', parent=s['td'],
-        fontName='Courier', fontSize=7.5, leading=9.5
-    )
-    s['caption'] = ParagraphStyle(
-        'AcadCaption', parent=base['Normal'],
-        fontName='Helvetica-Bold', fontSize=8.2, leading=11,
-        textColor=COLOR_PRIMARY, alignment=1, spaceBefore=3, spaceAfter=6
-    )
-    s['code_block'] = ParagraphStyle(
-        'AcadCode', parent=base['Normal'],
-        fontName='Courier', fontSize=7.5, leading=9.5,
-        textColor=colors.HexColor("#0F172A")
-    )
+    s['h1'] = ParagraphStyle('H1', parent=base['Normal'], fontName='Times-Bold', fontSize=14.5, leading=18, textColor=C_GREEN, spaceBefore=6, spaceAfter=4, keepWithNext=True)
+    s['h2'] = ParagraphStyle('H2', parent=base['Normal'], fontName='Times-Bold', fontSize=11.5, leading=15, textColor=C_GREEN, spaceBefore=10, spaceAfter=4, keepWithNext=True)
+    s['h3'] = ParagraphStyle('H3', parent=base['Normal'], fontName='Times-Bold', fontSize=10.2, leading=13.5, textColor=C_BLACK, spaceBefore=7, spaceAfter=3, keepWithNext=True)
+    s['body'] = ParagraphStyle('B', parent=base['Normal'], fontName='Times-Roman', fontSize=10.5, leading=14.5, textColor=C_BLACK, alignment=4, spaceAfter=5.5)
+    s['bullet'] = ParagraphStyle('BL', parent=s['body'], leftIndent=14, firstLineIndent=-8, spaceAfter=3.5)
+    s['th'] = ParagraphStyle('TH', parent=base['Normal'], fontName='Times-Bold', fontSize=9, leading=11.5, textColor=colors.white, alignment=0)
+    s['td'] = ParagraphStyle('TD', parent=base['Normal'], fontName='Times-Roman', fontSize=8.8, leading=11.5, textColor=C_BLACK, alignment=0)
+    s['td_c'] = ParagraphStyle('TDC', parent=s['td'], alignment=1)
+    s['t_title'] = ParagraphStyle('TT', parent=base['Normal'], fontName='Times-Bold', fontSize=9.2, leading=12, textColor=C_GREEN, alignment=0, spaceBefore=6, spaceAfter=3, keepWithNext=True)
+    s['caption'] = ParagraphStyle('CAP', parent=base['Normal'], fontName='Times-Italic', fontSize=9, leading=11.5, textColor=C_BLACK, alignment=1, spaceBefore=3, spaceAfter=8)
+    s['code'] = ParagraphStyle('CODE', parent=base['Normal'], fontName='Courier', fontSize=8, leading=10.5, textColor=C_BLACK)
+    s['toc'] = ParagraphStyle('TOC', parent=base['Normal'], fontName='Times-Roman', fontSize=9.5, leading=13, textColor=C_BLACK)
     return s
+
+
+def make_table(s, headers, rows, widths):
+    data = [[Paragraph(h, s['th']) for h in headers]]
+    for row in rows:
+        data.append([Paragraph(str(c), s['td']) for c in row])
+    t = Table(data, colWidths=widths, repeatRows=1)
+    t.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), C_GREEN),
+        ('GRID', (0, 0), (-1, -1), 0.5, C_BORDER),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 3.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3.5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 5),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, C_ROW_ALT]),
+    ]))
+    return t
+
+
+def code_box(s, text):
+    html = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br/>').replace(' ', '&nbsp;')
+    t = Table([[Paragraph(html, s['code'])]], colWidths=[170*mm])
+    t.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), C_CODE_BG),
+        ('BOX', (0, 0), (-1, -1), 0.7, C_GREEN),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 7),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 7),
+    ]))
+    return t
+
+
+def fig_block(s, path, w_mm, h_mm, caption):
+    if not os.path.exists(path):
+        return Paragraph(f"[Illustration manquante : {path}]", s['caption'])
+    return KeepTogether([
+        Spacer(1, 3),
+        RLImage(path, width=w_mm*mm, height=h_mm*mm),
+        Paragraph(caption, s['caption']),
+    ])
+
+
+# =============================================================================
+# DONNÉES STRUCTURÉES (PARTAGÉES ENTRE PDF ET DOCX)
+# =============================================================================
+GLOSSAIRE_ROWS = [
+    ("API", "Application Programming Interface (interface de programmation applicative)."),
+    ("BCrypt", "Algorithme de hachage cryptographique adaptatif utilisé pour sécuriser les mots de passe."),
+    ("CRUD", "Create, Read, Update, Delete (opérations de base sur les données persistantes)."),
+    ("DTO", "Data Transfer Object (objet dédié au transfert de données entre l'API et le client)."),
+    ("GL", "Génie Logiciel."),
+    ("IoC", "Inversion of Control (injection de dépendances gérée par Spring)."),
+    ("JPA", "Jakarta Persistence API (spécification de persistance objet-relationnelle en Java)."),
+    ("JSON", "JavaScript Object Notation (format textuel léger d'échange de données)."),
+    ("Offline-First", "Approche de conception garantissant la consultation des données sans connexion active."),
+    ("OSRM", "Open Source Routing Machine (service de calcul d'itinéraires routiers sur OpenStreetMap)."),
+    ("QR Code", "Quick Response Code (code-barres bidimensionnel encodant la référence du billet)."),
+    ("RACI", "Matrice des responsabilités : Responsible, Accountable, Consulted, Informed."),
+    ("REST", "Representational State Transfer (style d'architecture pour services web HTTP)."),
+    ("SNI", "Server Name Indication (extension TLS permettant d'identifier l'hôte cible derrière un proxy)."),
+    ("SSL / TLS", "Protocoles de chiffrement des échanges réseau (HTTPS et JDBC sécurisé)."),
+    ("UASZ", "Université Assane Seck de Ziguinchor."),
+    ("UML", "Unified Modeling Language (langage de modélisation unifié)."),
+]
+
+TECH_ROWS = [
+    ("Frontend Mobile et Web", "Flutter 3 (Dart 3)", "React Native, Ionic",
+     "Base de code unique pour Android et Web, typage fort avec null safety, rendu fluide et composants Material 3."),
+    ("Backend API REST", "Spring Boot 3.2.5 (Java 21)", "Node.js (Express), Django",
+     "Typage statique robuste, Spring Data JPA, MapStruct, spring-security-crypto (BCrypt) et organisation modulaire."),
+    ("Base de données", "MySQL 8 (Aiven Cloud)", "MongoDB, PostgreSQL",
+     "Modèle relationnel adapté aux entités sites, réservations, utilisateurs et avis ; hébergement managé avec SSL."),
+    ("Cartographie", "flutter_map + latlong2 + geolocator", "Google Maps SDK",
+     "Solution libre basée sur OpenStreetMap, sans facturation de clé API, compatible Web et mobile."),
+    ("Déploiement Cloud", "Docker + Render + Nginx", "Serveur VPS manuel",
+     "Portabilité entre local et production, déploiement automatisé depuis Git, proxy /api/ via Nginx Alpine."),
+]
+
+RACI_ROWS = [
+    ("Analyse des besoins et modélisation UML", "R", "R", "A / C"),
+    ("Backend Spring Boot, API REST et MySQL", "R / A", "C", "I"),
+    ("Déploiement Docker, Render et Aiven", "R / A", "C", "I"),
+    ("Auth, catalogue, carte, Haversine et avis", "R / A", "C", "I"),
+    ("Réservation, paiement, favoris, billet QR et espace guide", "C", "R / A", "I"),
+    ("Tests automatisés et rédaction du rapport", "R", "R", "A"),
+]
+
+US_ROWS = [
+    ("US-01", "Touriste", "Consulter le catalogue des sites et connaître leur distance.",
+     "Étant donné une position GPS ou un point de référence à Ziguinchor, quand la fiche ou la carte s'ouvre, alors la distance en km calculée par Haversine s'affiche."),
+    ("US-02", "Touriste", "Consulter les sites, favoris et billets hors ligne.",
+     "Étant donné une coupure réseau, quand l'utilisateur ouvre l'application, alors les sites embarqués, les favoris et les réservations en cache SharedPreferences restent accessibles."),
+    ("US-03", "Touriste", "Filtrer le catalogue par thématique et rechercher un site.",
+     "Quand un filtre ou un mot-clé est saisi, alors la liste affichée se met à jour immédiatement."),
+    ("US-04", "Touriste", "Publier un avis et une note sur un site visité.",
+     "Étant donné un avis renseigné, quand il est envoyé via POST /api/avis, alors il est enregistré en base et visible sur la fiche du site."),
+    ("US-05", "Touriste", "Réserver une visite avec un formulaire contrôlé et un guide optionnel.",
+     "Étant donné des champs valides dans FormState, quand le formulaire est soumis, alors le montant total (tarif entrée × effectif + tarif guide éventuel) est calculé."),
+    ("US-06", "Touriste", "Choisir un mode de paiement (Wave, Orange Money ou sur place).",
+     "Quand le mode est validé, alors la réservation prend le statut CONFIRMEE (paiement mobile simulé) ou EN_ATTENTE (mode SUR_PLACE)."),
+    ("US-07", "Touriste", "Obtenir un billet numérique avec QR Code et pouvoir annuler.",
+     "Étant donné une réservation enregistrée, quand le billet s'ouvre, alors un QR Code encodant sa référence unique ZIG-xxxxx s'affiche."),
+    ("US-08", "Guide", "Valider un billet dans l'espace guide avec contrôle anti-rejeu.",
+     "Étant donné un billet valide, quand le guide saisit sa référence et valide, alors le statut passe à EFFECTUEE ; toute seconde validation est refusée (HTTP 409)."),
+    ("US-09", "Guide", "Suivre les visites planifiées et les encaissements en espèces.",
+     "Quand le tableau de bord guide est ouvert, alors le nombre de visites à venir, effectuées et le montant encaissé au guichet sont affichés."),
+]
+
+FUNC_ROWS = [
+    ("F1", "Authentification et profils", "Inscription, connexion, mise à jour du profil et réinitialisation du mot de passe synchronisés avec MySQL (BCrypt) et cache local."),
+    ("F2", "Catalogue, carte et Haversine", "Présentation des sites patrimoniaux, filtres thématiques, carte interactive (flutter_map), itinéraire OSRM et calcul de distance par Haversine."),
+    ("F3", "Favoris et avis visiteurs", "Sauvegarde locale des sites favoris dans SharedPreferences et publication d'avis notés persistés dans avis_mobile."),
+    ("F4", "Réservation et paiement hybride", "Formulaire réactif FormState (date, créneau, nombre de personnes, guide optionnel), calcul automatique du montant, paiement Wave/OM simulé ou SUR_PLACE."),
+    ("F5", "Billetterie QR Code", "Génération d'un billet numérique affichant les informations de visite et un QR Code (qr_flutter) encodant le code unique ZIG-xxxxx."),
+    ("F6", "Espace guide et contrôle anti-rejeu", "Accès protégé par code PIN de démonstration (2026), recherche par référence, passage au statut EFFECTUEE avec refus serveur HTTP 409 en cas de doublon, suivi de caisse."),
+]
+
+PKG_ROWS = [
+    ("Frontend Flutter", "lib/core (config, models, theme, utils, widgets)", "Configuration API (ApiConfig), modèles Dart, thème Material 3, médias et composants partagés."),
+    ("Frontend Flutter", "lib/features_colle (auth, catalogue, map, reviews, splash)", "Authentification, accueil, catalogue, fiche détail, carte GPS/Haversine, avis et écran d'accueil."),
+    ("Frontend Flutter", "lib/features_thiamba (reservation, payment, ticketing, guide, my_bookings, favorites, services)", "Formulaire de réservation, paiement, billet QR, espace guide, suivi des réservations, favoris et services REST/cache."),
+    ("Backend Spring Boot", "sn.zig.patrimoine.controller & exception", "4 contrôleurs REST (Patrimoine, ReservationMobile, AuthMobile, AvisMobile) et GlobalExceptionHandler."),
+    ("Backend Spring Boot", "sn.zig.patrimoine.service, dto & mappers", "Couche service IPatrimoineService / PatrimoineServiceImpl, PatrimoineDto et mapper MapStruct."),
+    ("Backend Spring Boot", "sn.zig.patrimoine.model & repository", "5 entités JPA mappées sur MySQL 8, 5 interfaces JpaRepository et MsDataInitializer."),
+]
+
+PATTERN_ROWS = [
+    ("Factory Method", "Création (GoF)", "Méthodes factory fromJson() sur les modèles Dart (Patrimoine, Reservation, Utilisateur, Avis) pour instancier des objets typés depuis le JSON de l'API."),
+    ("Builder", "Création (GoF)", "Annotation Lombok @Builder sur les entités JPA pour construire des instances lisibles dans MsDataInitializer et les tests unitaires."),
+    ("DTO & Mapper", "Architecture", "Découplage entre l'entité Patrimoine et PatrimoineDto via l'interface MapStruct PatrimoineMapper."),
+    ("Repository", "Architecture", "Interfaces Spring Data JPA (PatrimoineRepository, ReservationMobileRepository, etc.) abstrayant les requêtes SQL."),
+    ("Injection de dépendances (IoC)", "Architecture Spring", "Injection par constructeur (@RequiredArgsConstructor) facilitant le remplacement par des mocks Mockito lors des tests unitaires."),
+    ("Gestion réactive d'état", "Interface Flutter", "Utilisation de FormState, StatefulWidget et copyWith() pour valider les formulaires et mettre à jour l'interface sans mutation directe."),
+]
+
+TESTS_AUTO_ROWS = [
+    ("Backend (JUnit 5 + Mockito)", "ReservationMobileControllerTest", "6 tests",
+     "Création (201), validation CONFIRMEE -> EFFECTUEE (200), rejet anti-rejeu EFFECTUEE -> EFFECTUEE (409), rejet ANNULEE -> EFFECTUEE (400), code inconnu (404), statut invalide (400).", "6 / 6 réussis"),
+    ("Backend (JUnit 5 + Mockito)", "AuthMobileControllerTest", "4 tests",
+     "Inscription avec hachage BCrypt dans les deux tables (201), connexion valide sans exposition du mot de passe (200), mot de passe erroné (401), liste /users sans champ password.", "4 / 4 réussis"),
+    ("Frontend (flutter test)", "business_logic_test.dart", "5 tests",
+     "Formule de Haversine (distance nulle, Ziguinchor–Carabane, Ziguinchor–Cap Skirring), sérialisation JSON Reservation et méthode copyWith().", "5 / 5 réussis"),
+    ("Frontend (flutter test)", "ui_redesign_test.dart", "6 tests",
+     "Désérialisation Patrimoine.fromJson, thématiques SiteMediaHelper, rendu SplashScreen, MainNavigationShell, HomeScreen et filtres SitesListScreen sur mobile et desktop.", "6 / 6 réussis"),
+    ("Analyse statique", "flutter analyze lib/", "Analyse complète",
+     "Vérification du typage strict, du null safety et des règles flutter_lints sur l'ensemble du dossier lib/.", "0 erreur, 0 alerte"),
+]
+
+TESTS_FONC_ROWS = [
+    ("TF-01", "Chargement du catalogue déployé", "Affichage des sites patrimoniaux depuis l'API Render / MySQL Aiven", "Observé sur casamance-frontend.onrender.com"),
+    ("TF-02", "Consultation d'une fiche et distance", "Affichage galerie photo, tarif et bouton Réserver", "Observé sur l'application déployée"),
+    ("TF-03", "Validation du formulaire FormState", "Blocage des champs vides et calcul dynamique du montant", "Observé sur l'application déployée"),
+    ("TF-04", "Réservation Wave / OM vs SUR_PLACE", "Attribution des statuts CONFIRMEE et EN_ATTENTE", "Vérifié par tests et démonstration"),
+    ("TF-05", "Affichage du billet QR Code", "Rendu du QR Code encodant la référence ZIG-xxxxx", "Vérifié dans l'application"),
+    ("TF-06", "Accès espace guide (PIN 2026)", "Ouverture du tableau de bord, compteurs et caisse espèces", "Observé sur l'application déployée"),
+    ("TF-07", "Contrôle anti-rejeu sur second passage", "Refus HTTP 409 côté serveur et blocage côté interface guide", "Vérifié par test automatisé MockMvc"),
+    ("TF-08", "Bascule hors ligne (SharedPreferences)", "Lecture locale des favoris/réservations et catalogue embarqué", "Vérifié lors des coupures réseau"),
+]
 
 
 def create_pdf_story(s, page_map=None):
     if page_map is None:
         page_map = {}
 
-    def p_page(marker_key):
-        return str(page_map.get(marker_key, '...'))
+    def pg(key):
+        val = page_map.get(key)
+        return str(val) if val else "..."
 
     story = []
 
     # =========================================================================
-    # PAGE 1 : PAGE DE GARDE OFFICIELLE UASZ
+    # PAGE DE GARDE (fidèle à la version corrigée par l'encadrant)
     # =========================================================================
+    story.append(Spacer(1, 8))
     story.append(Paragraph("UNIVERSITÉ ASSANE SECK DE ZIGUINCHOR", s['cover_univ']))
-    story.append(Paragraph("<b>UFR DES SCIENCES ET TECHNOLOGIES</b><br/>"
-                           "Département Informatique<br/>"
-                           "Licence en Ingénierie Informatique (Génie Logiciel)", s['cover_dept']))
 
-    logo_path = 'assets/images/logo_uasz.jpeg'
+    logo_path = "assets/images/logo_uasz.jpeg"
     if os.path.exists(logo_path):
         story.append(RLImage(logo_path, width=28*mm, height=28*mm))
-        story.append(Spacer(1, 4))
+        story.append(Spacer(1, 6))
 
-    story.append(HRFlowable(width="100%", thickness=1.5, color=COLOR_PRIMARY, spaceBefore=4, spaceAfter=8))
-    story.append(Paragraph("PROJET OPÉRATIONNEL DE FIN DE CYCLE", s['cover_type']))
+    story.append(Paragraph("UFR DES SCIENCES ET TECHNOLOGIES", s['cover_dept']))
+    story.append(Paragraph("Département Informatique", s['cover_dept']))
+    story.append(Paragraph("Licence en Ingénierie Informatique (Génie Logiciel)", s['cover_dept']))
+    story.append(HRFlowable(width="55%", thickness=0.8, color=C_BLACK, spaceBefore=6, spaceAfter=10))
+    story.append(Paragraph("Projet opérationnel", s['cover_dept']))
     story.append(Paragraph(
-        "« CONCEPTION ET IMPLÉMENTATION D’UNE APPLICATION MOBILE ET WEB DE DÉCOUVERTE ET DE RÉSERVATION DE VISITES TOURISTIQUES ET CULTURELLES EN CASAMANCE »",
+        "Projet : Conception et implémentation d'une application mobile et web de découverte et de réservation de visites touristiques et culturelles en Casamance",
         s['cover_title']
     ))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_ACCENT, spaceBefore=2, spaceAfter=8))
+    story.append(Spacer(1, 14))
 
-    binome_table = Table([
+    meta_tbl = Table([
         [
-            Paragraph("<b>Présenté et soutenu par :</b><br/>"
-                      "• <b>Collé SYLL</b> (Matricule : 202300489)<br/>"
-                      "• <b>Ndeye Thiamba FAYE</b> (Matricule : 202300488)", s['cover_meta']),
-            Paragraph("<b>Sous la direction de :</b><br/>"
-                      "• <b>M. Lamine FATY</b><br/>"
-                      "Enseignant-Chercheur<br/>"
-                      "Département Informatique, UASZ", s['cover_meta'])
+            Paragraph("<b>Présenté et soutenu par :</b><br/>- 202300489 Collé SYLL<br/>- 202300488 Ndeye Thiamba FAYE", s['cover_meta']),
+            Paragraph("<b>Encadrant :</b><br/>M. Lamine FATY<br/>Enseignant-Chercheur, UASZ", s['cover_meta'])
         ]
-    ], colWidths=[85*mm, 85*mm])
-    binome_table.setStyle(TableStyle([
-        ('VALIGN', (0,0), (-1,-1), 'TOP'),
-        ('TOPPADDING', (0,0), (-1,-1), 2),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
-        ('LEFTPADDING', (0,0), (-1,-1), 0),
-        ('RIGHTPADDING', (0,0), (-1,-1), 0),
-    ]))
-    story.append(binome_table)
-    story.append(Spacer(1, 8))
-
-    story.append(Paragraph("<b>Membres du jury d'évaluation :</b>", s['cover_sub']))
-    story.append(Spacer(1, 2))
-
-    jury_table = Table([
-        [Paragraph("Prénom et Nom", s['th']), Paragraph("Grade", s['th']), Paragraph("Qualité", s['th']), Paragraph("Structure", s['th'])],
-        [Paragraph("<b>Dr. ........................................</b>", s['td']), Paragraph("Maître de Conférences", s['td']), Paragraph("Président du Jury", s['td']), Paragraph("UASZ", s['td'])],
-        [Paragraph("<b>M. Lamine FATY</b>", s['td']), Paragraph("Enseignant-Chercheur", s['td']), Paragraph("Encadrant / Rapporteur", s['td']), Paragraph("UASZ", s['td'])],
-        [Paragraph("<b>Dr. ........................................</b>", s['td']), Paragraph("Enseignant-Chercheur", s['td']), Paragraph("Examinateur", s['td']), Paragraph("UASZ", s['td'])],
-    ], colWidths=[55*mm, 42*mm, 43*mm, 30*mm])
-    jury_table.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(jury_table)
-    story.append(Spacer(1, 10))
-
-    story.append(Paragraph("<b>Année universitaire : 2025 - 2026</b>", s['cover_sub']))
+    ], colWidths=[95*mm, 75*mm])
+    meta_tbl.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
+    story.append(meta_tbl)
+    story.append(Spacer(1, 48))
+    story.append(Paragraph("Année universitaire : 2025-2026", s['cover_year']))
     story.append(PageBreak())
 
     # =========================================================================
-    # PAGE 2 : REMERCIEMENTS
+    # REMERCIEMENTS
     # =========================================================================
-    story.append(Paragraph("REMERCIEMENTS", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=12))
-
+    story.append(Paragraph("Remerciements", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=10))
     story.append(Paragraph(
         "Au terme de ce projet opérationnel de Licence en Ingénierie Informatique à l'Université Assane Seck de Ziguinchor (UASZ), "
         "nous rendons grâce à Dieu Tout-Puissant de nous avoir accordé la santé, la force et la persévérance nécessaires pour mener ce travail à son terme.",
@@ -262,1353 +315,983 @@ def create_pdf_story(s, page_map=None):
         s['body']
     ))
     story.append(Paragraph(
-        "Nous remercions également notre encadrant, <b>Monsieur Lamine FATY</b>, Enseignant-Chercheur au Département Informatique de l'UASZ, "
-        "pour sa disponibilité, ses orientations méthodologiques rigoureuses et ses conseils avisés tout au long de la réalisation de ce projet d'ingénierie logicielle, "
-        "ainsi que l'ensemble du corps professoral du Département Informatique et de l'UFR Sciences et Technologies.",
+        "Nous remercions également notre encadrant, Monsieur Lamine FATY, Enseignant-Chercheur au Département Informatique de l'UASZ, "
+        "pour sa disponibilité et ses orientations tout au long de la réalisation de ce projet, ainsi que l'ensemble du corps professoral "
+        "du Département Informatique et de l'UFR Sciences et Technologies.",
         s['body']
     ))
     story.append(Paragraph(
-        "Enfin, nous exprimons notre sincère gratitude à nos camarades de promotion, aux professionnels et guides touristiques locaux de Casamance qui ont enrichi nos investigations de terrain, "
-        "et à toutes les personnes qui, de près ou de loin, ont contribué par leur soutien technique et humain à l'aboutissement de ce travail.",
+        "Enfin, nous exprimons notre gratitude à nos camarades de promotion et à toutes les personnes qui, de près ou de loin, "
+        "ont contribué par leur soutien à l'aboutissement de ce travail.",
         s['body']
     ))
     story.append(PageBreak())
 
     # =========================================================================
-    # PAGE 3 : RÉSUMÉ TECHNIQUE & ABSTRACT
+    # RÉSUMÉ TECHNIQUE
     # =========================================================================
-    story.append(Paragraph("RÉSUMÉ TECHNIQUE & ABSTRACT", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
-
-    story.append(Paragraph("<b>Résumé Technique (Français) :</b>", s['h2']))
+    story.append(Paragraph("Résumé technique", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=10))
     story.append(Paragraph(
-        "<b>Contexte :</b> La Casamance possède un patrimoine culturel, historique et naturel d’une grande richesse, mais sa mise en valeur reste freinée "
-        "par l’absence d’une vitrine numérique centralisée, l’instabilité de la connectivité mobile dans certaines zones insulaires et une gestion majoritairement manuelle des réservations et des encaissements.",
+        "<b>Contexte.</b> La Casamance possède un patrimoine culturel, historique et naturel riche, mais sa valorisation reste freinée "
+        "par la dispersion de l'information touristique, l'instabilité de la connectivité mobile dans certaines zones et une gestion majoritairement manuelle des réservations et des encaissements.",
         s['body']
     ))
     story.append(Paragraph(
-        "<b>Mission principale :</b> L’objectif de ce projet opérationnel est de concevoir et d’implémenter une application multiplateforme (Mobile Android et Web) "
-        "dédiée à la découverte géolocalisée des sites touristiques casamançais, à la réservation de visites guidées, à la simulation de paiements mobiles (Wave et Orange Money), "
-        "à l’émission de billets numériques infalsifiables par QR Code et au contrôle d’accès via un espace guide dédié.",
+        "<b>Mission principale.</b> Ce projet opérationnel vise à concevoir et implémenter une application multiplateforme (mobile Android et Web) "
+        "permettant de découvrir les sites touristiques casamançais avec calcul de distance géographique, de consulter une carte interactive, "
+        "de gérer des favoris et des avis, de réserver une visite avec paiement mobile simulé (Wave et Orange Money) ou règlement sur place, "
+        "d'obtenir un billet numérique avec QR Code et d'offrir aux guides un espace dédié de contrôle et de suivi des encaissements.",
         s['body']
     ))
     story.append(Paragraph(
-        "<b>Stack technique :</b> La solution repose sur une architecture 3-tiers découplée. La couche présentation est développée avec <b>Flutter (Dart)</b> selon les principes Material 3, "
-        "en intégrant un mécanisme de persistance locale (<i>SharedPreferences</i>) assurant la consultation hors-ligne des sites et favoris. "
-        "La couche métier s’appuie sur une API REST sans état développée avec <b>Spring Boot 3 (Java 21)</b>, intégrant le calcul géodésique de Haversine et la validation anti-rejeu des billets. "
-        "Les données sont stockées dans <b>MySQL 8</b> sur le cloud managé <b>Aiven</b> via un tunnel chiffré SSL/TLS, et le backend est conteneurisé avec <b>Docker</b> puis déployé sur <b>Render</b> derrière un reverse-proxy Nginx.",
+        "<b>Stack technique.</b> La solution suit une architecture 3-tiers découplée. La couche présentation est développée avec Flutter 3 (Dart 3) "
+        "selon Material 3 et utilise SharedPreferences pour conserver localement les favoris, les réservations et la session hors ligne, ainsi qu'un jeu de données embarqué pour le catalogue. "
+        "La couche métier repose sur une API REST Spring Boot 3.2.5 (Java 21) intégrant le hachage BCrypt des mots de passe, un gestionnaire global d'exceptions (@RestControllerAdvice) "
+        "et un contrôle anti-rejeu serveur (HTTP 409 Conflict) sur la validation des billets. Les données sont stockées dans MySQL 8 sur le cloud managé Aiven. "
+        "Le frontend (Flutter Web servi par Nginx Alpine avec proxy /api/) et le backend (Docker multi-étapes JRE 21 Alpine) sont déployés sur Render.",
         s['body']
     ))
     story.append(Paragraph(
-        "<b>Méthode de gestion de projet :</b> Le développement a été conduit selon la méthodologie Agile Scrum, structurée en sept sprints incrémentaux avec gestion d’un Product Backlog priorisé, "
-        "planification des sprints, revues de code croisées sous Git et suivi régulier avec l’encadrant.",
+        "<b>Méthode de gestion de projet.</b> Le travail en binôme a été conduit de manière itérative selon les principes d'Agile Scrum, "
+        "avec un découpage fonctionnel par branches Git (colle-dev, thiamba-dev, develop, main), des revues de code croisées et un suivi régulier avec l'encadrant.",
         s['body']
     ))
     story.append(Paragraph(
-        "<b>Mots-clés :</b> Génie Logiciel, Architecture 3-Tiers, Flutter, Spring Boot 3, MySQL 8, Mode Hors-Ligne, Billetterie QR Code, Formule de Haversine, Agile Scrum, Casamance, UASZ.",
-        s['body_bold']
-    ))
-    story.append(Spacer(1, 6))
-
-    story.append(Paragraph("<b>Technical Abstract (English) :</b>", s['h2']))
-    story.append(Paragraph(
-        "<b>Context & Mission:</b> The Casamance region in southern Senegal is renowned for its rich cultural, historical, and ecological heritage. "
-        "However, tourism promotion remains hindered by fragmented information, fluctuating cellular coverage in rural/island areas, and manual cash handling. "
-        "This capstone project engineers a production-ready, cross-platform software solution (Android Mobile & Responsive Web) dedicated to the geo-located discovery, "
-        "real-time reservation, mobile payment simulation (Wave & Orange Money), cryptographic QR code ticketing, and access audit for local tour guides.",
+        "<b>Mots-clés :</b> Génie Logiciel, Architecture 3-Tiers, Flutter, Spring Boot 3, MySQL 8, Mode hors ligne, Billetterie QR Code, Formule de Haversine, Agile Scrum, Casamance.",
         s['body']
-    ))
-    story.append(Paragraph(
-        "<b>Technical Architecture:</b> The system adheres to an industry-standard 3-Tier decoupled architecture. The presentation layer is built with Flutter/Dart (Material 3) "
-        "featuring local persistence via <i>SharedPreferences</i> for full Offline-First resilience. The business layer comprises a stateless Spring Boot 3 / Java 21 REST API "
-        "incorporating Haversine distance calculations and atomic anti-replay ticket validation. Data persistence is managed on an Aiven-hosted MySQL 8 cloud cluster over enforced SSL/TLS tunnels. "
-        "Continuous deployment is orchestrated with Docker multi-stage containers on Render with Nginx SNI reverse-proxying.",
-        s['body']
-    ))
-    story.append(Paragraph(
-        "<b>Keywords:</b> Software Engineering, 3-Tier Architecture, Flutter, Spring Boot 3, MySQL 8, Offline-First, QR Code Ticketing, Haversine Formula, Agile Scrum, Cloud Deployment.",
-        s['body_bold']
     ))
     story.append(PageBreak())
 
     # =========================================================================
-    # PAGE 4 : GLOSSAIRE ET SIGLES
+    # GLOSSAIRE ET SIGLES
     # =========================================================================
-    story.append(Paragraph("GLOSSAIRE ET LISTE DES SIGLES", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Glossaire et sigles", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
     story.append(Paragraph(
-        "Le tableau ci-dessous recense les principaux sigles et termes techniques de Génie Logiciel utilisés dans le présent rapport afin d’en faciliter la lecture :",
+        "Le tableau suivant recense les principaux sigles et termes techniques employés dans ce rapport.",
         s['body']
     ))
+    story.append(Paragraph("Tableau 1 : Glossaire des sigles et termes techniques", s['t_title']))
+    story.append(make_table(s, ["Sigle / Terme", "Signification"], GLOSSAIRE_ROWS, [36*mm, 134*mm]))
+    story.append(PageBreak())
 
-    glossary_data = [
-        [Paragraph("Sigle / Terme", s['th']), Paragraph("Signification et Définition Opérationnelle", s['th'])],
-        [Paragraph("<b>API</b>", s['td']), Paragraph("Application Programming Interface (Interface de programmation applicative REST HTTP).", s['td'])],
-        [Paragraph("<b>BCrypt</b>", s['td']), Paragraph("Algorithme de hachage cryptographique adaptatif à sel utilisé pour sécuriser les mots de passe.", s['td'])],
-        [Paragraph("<b>CRUD</b>", s['td']), Paragraph("Create, Read, Update, Delete (Opérations élémentaires de manipulation des données persistantes).", s['td'])],
-        [Paragraph("<b>DAO</b>", s['td']), Paragraph("Data Access Object (Objet d’accès aux données isolant les requêtes relationnelles de la logique métier).", s['td'])],
-        [Paragraph("<b>DTO</b>", s['td']), Paragraph("Data Transfer Object (Objet de transfert de données entre couches réseau pour protéger le modèle interne).", s['td'])],
-        [Paragraph("<b>GL</b>", s['td']), Paragraph("Génie Logiciel (Ingénierie méthodique de conception, développement, test et maintenance logicielle).", s['td'])],
-        [Paragraph("<b>IoC</b>", s['td']), Paragraph("Inversion of Control (Inversion de contrôle / Injection de dépendances via Spring Framework).", s['td'])],
-        [Paragraph("<b>JPA</b>", s['td']), Paragraph("Jakarta Persistence API (Spécification de persistance objet-relationnelle sous Java avec Hibernate).", s['td'])],
-        [Paragraph("<b>JSON</b>", s['td']), Paragraph("JavaScript Object Notation (Format léger et standard d’échange de données textuelles structurées).", s['td'])],
-        [Paragraph("<b>Offline-First</b>", s['td']), Paragraph("Approche de conception garantissant la disponibilité et la consultation des données sans réseau actif.", s['td'])],
-        [Paragraph("<b>QR Code</b>", s['td']), Paragraph("Quick Response Code (Code-barres bidimensionnel encodant un payload cryptographique infalsifiable).", s['td'])],
-        [Paragraph("<b>RACI</b>", s['td']), Paragraph("Matrice des responsabilités : Responsible (Réalisateur), Accountable (Approbateur), Consulted, Informed.", s['td'])],
-        [Paragraph("<b>REST</b>", s['td']), Paragraph("Representational State Transfer (Style d’architecture sans état pour services web distribués sur HTTP).", s['td'])],
-        [Paragraph("<b>SNI</b>", s['td']), Paragraph("Server Name Indication (Extension TLS permettant l’identification sécurisée du nom d'hôte virtuel cible).", s['td'])],
-        [Paragraph("<b>SSL / TLS</b>", s['td']), Paragraph("Secure Sockets Layer / Transport Layer Security (Protocoles de chiffrement réseau obligatoire sur Aiven).", s['td'])],
-        [Paragraph("<b>UASZ</b>", s['td']), Paragraph("Université Assane Seck de Ziguinchor.", s['td'])],
-        [Paragraph("<b>UML</b>", s['td']), Paragraph("Unified Modeling Language (Langage universel de modélisation orientée objet de l'OMG).", s['td'])],
-        [Paragraph("<b>WCAG</b>", s['td']), Paragraph("Web Content Accessibility Guidelines (Normes internationales d’accessibilité et de contraste numérique).", s['td'])],
+    # =========================================================================
+    # SOMMAIRE, LISTE DES FIGURES ET LISTE DES TABLEAUX
+    # =========================================================================
+    story.append(Paragraph("Sommaire", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
+
+    toc_entries = [
+        ("<b>Remerciements</b>", pg('remerciements')),
+        ("<b>Résumé technique</b>", pg('resume')),
+        ("<b>Glossaire et sigles</b>", pg('glossaire')),
+        ("<b>Introduction</b>", pg('intro')),
+        ("<b>Chapitre 1 : Gestion de projet et approche méthodologique</b>", pg('chap1')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;1.1 Contexte technique du projet", pg('chap1')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;1.2 Méthodologie Agile Scrum, rituels et gestion du backlog", pg('sec12')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;1.3 Qualité exigée : tests, dette technique et normes de codage", pg('sec13')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;1.4 Justification des choix technologiques", pg('sec14')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;1.5 Répartition des rôles et matrice RACI", pg('sec15')),
+        ("<b>Chapitre 2 : Spécification et analyse des besoins</b>", pg('chap2')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;2.1 Recueil des besoins", pg('chap2')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;2.2 Acteurs, User Stories et critères d'acceptation", pg('sec22')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;2.3 Spécification des besoins fonctionnels", pg('sec23')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;2.4 Spécification des besoins non fonctionnels et contraintes", pg('sec24')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;2.5 Modélisation UML des besoins", pg('sec25')),
+        ("<b>Chapitre 3 : Conception du système</b>", pg('chap3')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.1 Architecture logicielle 3-tiers", pg('chap3')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.2 Diagramme de composants", pg('sec32')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.3 Diagramme de packages", pg('sec33')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.4 Diagramme de déploiement", pg('sec34')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.5 Diagramme de classes métier", pg('sec35')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.6 Diagramme d'objets", pg('sec36')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;3.7 Patrons de conception appliqués et justifiés", pg('sec37')),
+        ("<b>Chapitre 4 : Implémentation et test fonctionnel</b>", pg('chap4')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;4.1 Outils et technologies utilisés", pg('chap4')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;4.2 Développement de la solution et captures de l'application", pg('sec42')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;4.3 Description des algorithmes clés", pg('sec43')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;4.4 Gestion des exceptions, sécurité et résilience réseau", pg('sec44')),
+        ("&nbsp;&nbsp;&nbsp;&nbsp;4.5 Tests unitaires, d'intégration et fonctionnels", pg('sec45')),
+        ("<b>Conclusion générale</b>", pg('conclusion')),
+        ("<b>Bibliographie et annexes</b>", pg('biblio')),
     ]
-
-    t_gloss = Table(glossary_data, colWidths=[35*mm, 135*mm])
-    t_gloss.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2.5),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
+    toc_tbl = Table([[Paragraph(l, s['toc']), Paragraph(p, ParagraphStyle('TR', parent=s['toc'], alignment=2))] for l, p in toc_entries],
+                    colWidths=[152*mm, 18*mm])
+    toc_tbl.setStyle(TableStyle([
+        ('LINEBELOW', (0, 0), (-1, -1), 0.25, C_BORDER),
+        ('TOPPADDING', (0, 0), (-1, -1), 2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
     ]))
-    story.append(t_gloss)
+    story.append(toc_tbl)
+    story.append(PageBreak())
+
+    # Liste des figures et tableaux
+    story.append(Paragraph("Liste des figures et des tableaux", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
+    story.append(Paragraph("Liste des figures", s['h2']))
+    fig_list = [
+        ("Figure 2.1 : Diagramme de cas d'utilisation du système", pg('f21')),
+        ("Figure 2.2 : Diagramme de séquence — Réservation et affichage du billet QR Code", pg('f22')),
+        ("Figure 2.3 : Diagramme de séquence — Validation d'un billet par le guide et contrôle anti-rejeu", pg('f23')),
+        ("Figure 2.4 : Diagramme d'activités — Parcours complet de réservation", pg('f24')),
+        ("Figure 2.5 : Diagramme d'états-transitions d'une réservation", pg('f25')),
+        ("Figure 3.1 : Diagramme de composants du système distribué", pg('f31')),
+        ("Figure 3.2 : Diagramme de packages (Flutter et Spring Boot)", pg('f32')),
+        ("Figure 3.3 : Diagramme de déploiement sur Render et Aiven", pg('f33')),
+        ("Figure 3.4 : Diagramme de classes métier (entités JPA et références logiques)", pg('f34')),
+        ("Figure 3.5 : Diagramme d'objets — Validation d'une visite à l'Île de Carabane", pg('f35')),
+        ("Figure 4.1 : Captures mobiles — Écran d'accueil et catalogue des sites (390×844)", pg('f41')),
+        ("Figure 4.2 : Captures mobiles — Fiche détaillée d'un site et formulaire de réservation", pg('f42')),
+        ("Figure 4.3 : Capture mobile — Espace guide, validation de billet et suivi de caisse", pg('f43')),
+        ("Figure 4.4 : Capture desktop — Interface Web responsive (1280×800)", pg('f44')),
+    ]
+    ft = Table([[Paragraph(l, s['toc']), Paragraph(p, ParagraphStyle('TR', parent=s['toc'], alignment=2))] for l, p in fig_list],
+               colWidths=[152*mm, 18*mm])
+    ft.setStyle(TableStyle([('LINEBELOW', (0, 0), (-1, -1), 0.25, C_BORDER), ('TOPPADDING', (0, 0), (-1, -1), 1.8), ('BOTTOMPADDING', (0, 0), (-1, -1), 1.8)]))
+    story.append(ft)
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("Liste des tableaux", s['h2']))
+    tbl_list = [
+        ("Tableau 1 : Glossaire des sigles et termes techniques", pg('glossaire')),
+        ("Tableau 2 : Justification des choix technologiques", pg('sec14')),
+        ("Tableau 3 : Matrice RACI de répartition des responsabilités", pg('sec15')),
+        ("Tableau 4 : Synthèse des User Stories et critères d'acceptation (Gherkin)", pg('sec22')),
+        ("Tableau 5 : Spécification des modules fonctionnels (F1 à F6)", pg('sec23')),
+        ("Tableau 6 : Organisation réelle des packages frontend et backend", pg('sec33')),
+        ("Tableau 7 : Patrons de conception appliqués dans le projet", pg('sec37')),
+        ("Tableau 8 : Synthèse des tests automatisés et de l'analyse statique exécutés", pg('sec45')),
+        ("Tableau 9 : Scénarios fonctionnels vérifiés sur l'application", pg('t9')),
+    ]
+    tt = Table([[Paragraph(l, s['toc']), Paragraph(p, ParagraphStyle('TR', parent=s['toc'], alignment=2))] for l, p in tbl_list],
+               colWidths=[152*mm, 18*mm])
+    tt.setStyle(TableStyle([('LINEBELOW', (0, 0), (-1, -1), 0.25, C_BORDER), ('TOPPADDING', (0, 0), (-1, -1), 1.8), ('BOTTOMPADDING', (0, 0), (-1, -1), 1.8)]))
+    story.append(tt)
     story.append(PageBreak())
 
     # =========================================================================
-    # PAGE 5 : SOMMAIRE GÉNÉRAL & TABLES D'ILLUSTRATIONS
+    # INTRODUCTION
     # =========================================================================
-    story.append(Paragraph("SOMMAIRE GÉNÉRAL", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
-
-    somm_rows = [
-        [Paragraph("<b>REMERCIEMENTS</b>", s['body']), Paragraph(f"<b>{p_page('remerciements')}</b>", s['body'])],
-        [Paragraph("<b>RÉSUMÉ TECHNIQUE & ABSTRACT</b>", s['body']), Paragraph(f"<b>{p_page('resume')}</b>", s['body'])],
-        [Paragraph("<b>GLOSSAIRE ET LISTE DES SIGLES</b>", s['body']), Paragraph(f"<b>{p_page('glossaire')}</b>", s['body'])],
-        [Paragraph("<b>SOMMAIRE GÉNÉRAL & TABLES DES ILLUSTRATIONS</b>", s['body']), Paragraph(f"<b>{p_page('sommaire')}</b>", s['body'])],
-        [Paragraph("<b>INTRODUCTION GÉNÉRALE</b>", s['body']), Paragraph(f"<b>{p_page('intro')}</b>", s['body'])],
-        [Paragraph("<b>CHAPITRE 1 : GESTION DE PROJET ET APPROCHE MÉTHODOLOGIQUE</b>", s['body']), Paragraph(f"<b>{p_page('chap1')}</b>", s['body'])],
-        [Paragraph("&nbsp;&nbsp;1.1 Contexte technique du projet en Génie Logiciel", s['body']), Paragraph(p_page('chap1'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;1.2 Méthodologie Agile Scrum adoptée et rituels", s['body']), Paragraph(p_page('sec12'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;1.3 Qualité logicielle, métriques ISO/IEC 25010 et normes de codage", s['body']), Paragraph(p_page('sec13'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;1.4 Justification des choix technologiques et comparatifs", s['body']), Paragraph(p_page('sec14'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;1.5 Répartition des rôles et matrice des responsabilités (RACI)", s['body']), Paragraph(p_page('sec15'), s['body'])],
-        [Paragraph("<b>CHAPITRE 2 : SPÉCIFICATION ET ANALYSE DES BESOINS (CAHIER DES CHARGES)</b>", s['body']), Paragraph(f"<b>{p_page('chap2')}</b>", s['body'])],
-        [Paragraph("&nbsp;&nbsp;2.1 Recueil des besoins et étude d'opportunité terrain", s['body']), Paragraph(p_page('chap2'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;2.2 Identification des acteurs et User Stories Gherkin", s['body']), Paragraph(p_page('sec22'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;2.3 Spécification détaillée des besoins fonctionnels", s['body']), Paragraph(p_page('sec23'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;2.4 Spécification des exigences non fonctionnelles et contraintes", s['body']), Paragraph(p_page('sec24'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;2.5 Modélisation UML des besoins (Cas d'utilisation, Activités, Séquences, États)", s['body']), Paragraph(p_page('sec25'), s['body'])],
-        [Paragraph("<b>CHAPITRE 3 : CONCEPTION DU SYSTÈME (GÉNIE LOGICIEL)</b>", s['body']), Paragraph(f"<b>{p_page('chap3')}</b>", s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.1 Architecture logicielle 3-Tiers découplée et déploiement cloud", s['body']), Paragraph(p_page('chap3'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.2 Diagramme de composants du système distribué", s['body']), Paragraph(p_page('sec32'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.3 Diagramme de packages et organisation modulaire", s['body']), Paragraph(p_page('sec33'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.4 Sécurisation du déploiement cloud (Render, Nginx SNI, Aiven SSL)", s['body']), Paragraph(p_page('sec34'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.5 Diagramme de classes métier orienté objet", s['body']), Paragraph(p_page('sec35'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.6 Diagramme d'objets (instanciation concrète lors d'une validation)", s['body']), Paragraph(p_page('sec36'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;3.7 Patrons de conception (Design Patterns) appliqués et justifiés", s['body']), Paragraph(p_page('sec37'), s['body'])],
-        [Paragraph("<b>CHAPITRE 4 : IMPLÉMENTATION ET TESTS FONCTIONNELS</b>", s['body']), Paragraph(f"<b>{p_page('chap4')}</b>", s['body'])],
-        [Paragraph("&nbsp;&nbsp;4.1 Outils et technologies d'ingénierie mobilisés", s['body']), Paragraph(p_page('chap4'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;4.2 Développement de la solution & Galeries d'écrans réels de l'application", s['body']), Paragraph(p_page('sec42'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;4.3 Description approfondie des algorithmes clés (Haversine & Anti-Rejeu)", s['body']), Paragraph(p_page('sec43'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;4.4 Gestion robuste des exceptions et résilience réseau", s['body']), Paragraph(p_page('sec44'), s['body'])],
-        [Paragraph("&nbsp;&nbsp;4.5 Stratégie de tests unitaires, d'intégration et grille fonctionnelle T-01 à T-10", s['body']), Paragraph(p_page('sec45'), s['body'])],
-        [Paragraph("<b>CONCLUSION GÉNÉRALE & PERSPECTIVES</b>", s['body']), Paragraph(f"<b>{p_page('conclusion')}</b>", s['body'])],
-        [Paragraph("<b>BIBLIOGRAPHIE ET ANNEXES TECHNIQUES</b>", s['body']), Paragraph(f"<b>{p_page('biblio')}</b>", s['body'])],
-    ]
-
-    t_somm = Table(somm_rows, colWidths=[150*mm, 20*mm])
-    t_somm.setStyle(TableStyle([
-        ('LINEBELOW', (0,0), (-1,-1), 0.3, colors.HexColor("#E2E8F0")),
-        ('TOPPADDING', (0,0), (-1,-1), 1.6),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 1.6),
-        ('ALIGN', (1,0), (1,-1), 'RIGHT'),
-    ]))
-    story.append(t_somm)
-    story.append(Spacer(1, 10))
-
-    story.append(Paragraph("LISTE DES FIGURES ET ILLUSTRATIONS", s['h2']))
-    fig_rows = [
-        [Paragraph("Figure 1.1 : Revue croisée de code sous GitHub et fusion de branche sans conflit", s['td']), Paragraph(f"Page {p_page('fig11')}", s['td_center'])],
-        [Paragraph("Figure 2.1 : Diagramme UML global des Cas d'Utilisation du système", s['td']), Paragraph(f"Page {p_page('fig21')}", s['td_center'])],
-        [Paragraph("Figure 2.2 : Diagramme d'Activités UML : Parcours de Réservation et Paiement Hybride", s['td']), Paragraph(f"Page {p_page('fig22')}", s['td_center'])],
-        [Paragraph("Figure 2.3 : Diagramme de Séquence Système : Réservation et Délivrance du Billet QR", s['td']), Paragraph(f"Page {p_page('fig23')}", s['td_center'])],
-        [Paragraph("Figure 2.4 : Diagramme de Séquence Système : Contrôle d'accès et scan QR Guide anti-rejeu", s['td']), Paragraph(f"Page {p_page('fig24')}", s['td_center'])],
-        [Paragraph("Figure 2.5 : Diagramme d'États-Transitions du cycle de vie d'une réservation", s['td']), Paragraph(f"Page {p_page('fig25')}", s['td_center'])],
-        [Paragraph("Figure 3.1 : Architecture logicielle 3-Tiers et déploiement cloud sécurisé (Render & Aiven)", s['td']), Paragraph(f"Page {p_page('fig31')}", s['td_center'])],
-        [Paragraph("Figure 3.2 : Diagramme de composants du système distribué (Flutter Client & Spring API)", s['td']), Paragraph(f"Page {p_page('fig32')}", s['td_center'])],
-        [Paragraph("Figure 3.4 : Diagramme de classes métier orienté objet (Modèle de Domaine)", s['td']), Paragraph(f"Page {p_page('fig34')}", s['td_center'])],
-        [Paragraph("Figure 4.1 : Interface Mobile — Catalogue patrimonial et calcul géodésique de proximité", s['td']), Paragraph(f"Page {p_page('fig41')}", s['td_center'])],
-        [Paragraph("Figure 4.2 : Interface Mobile — Fiche détaillée du site patrimonial (Île de Carabane)", s['td']), Paragraph(f"Page {p_page('fig42')}", s['td_center'])],
-        [Paragraph("Figure 4.3 : Interface Mobile — Formulaire réactif de réservation (FormState) et paiement", s['td']), Paragraph(f"Page {p_page('fig43')}", s['td_center'])],
-        [Paragraph("Figure 4.4 : Interface Mobile — Billetterie numérique et génération du QR Code sécurisé", s['td']), Paragraph(f"Page {p_page('fig44')}", s['td_center'])],
-        [Paragraph("Figure 4.5 : Interface Mobile — Espace Guide officiel : contrôle d'accès et validation anti-rejeu", s['td']), Paragraph(f"Page {p_page('fig45')}", s['td_center'])],
-        [Paragraph("Figure 4.6 : Interface Web Responsive — Vue d'ensemble sur grand écran (Desktop 1440px)", s['td']), Paragraph(f"Page {p_page('fig46')}", s['td_center'])],
-    ]
-    t_figs = Table(fig_rows, colWidths=[145*mm, 25*mm])
-    t_figs.setStyle(TableStyle([
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
-        ('ROWBACKGROUNDS', (0,0), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_figs)
-    story.append(PageBreak())
-
-    # =========================================================================
-    # INTRODUCTION GÉNÉRALE
-    # =========================================================================
-    story.append(Paragraph("INTRODUCTION GÉNÉRALE", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Introduction", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
     story.append(Paragraph("1. Contexte du projet", s['h2']))
     story.append(Paragraph(
-        "Située au sud du Sénégal, la région naturelle de Casamance bénéficie d’un patrimoine touristique exceptionnel, "
-        "combinant sites historiques emblématiques tels que l’île de Carabane, lieux de mémoire coloniale et de résistance, sanctuaires traditionnels "
-        "et espaces écotouristiques d’une biodiversité préservée (bolongs, mangroves et forêts classées). "
-        "Cependant, le secteur touristique local demeure confronté à plusieurs freins structurels majeurs. "
-        "L’information sur les circuits, les disponibilités et les tarifs officiels reste dispersée, les réservations s’effectuent encore majoritairement "
-        "par téléphone ou directement sur place, et la couverture réseau mobile instable dans les zones rurales ou insulaires complique l’accès continu aux services numériques en situation de mobilité.",
+        "Située au sud du Sénégal, la région naturelle de Casamance dispose d'un patrimoine touristique et culturel varié, "
+        "qui associe des sites historiques comme l'île de Carabane, des lieux de mémoire tels que le Mémorial Le Joola, "
+        "des réalisations architecturales traditionnelles comme les cases à impluvium d'Enampore et de Mlomp, ainsi que des espaces écotouristiques. "
+        "Pourtant, la découverte et l'organisation des visites se heurtent encore à plusieurs obstacles pratiques : l'information sur les sites et les tarifs "
+        "reste dispersée, les réservations se font majoritairement par téléphone ou sur place, et la couverture réseau mobile demeure instable dans certaines zones rurales ou insulaires.",
         s['body']
     ))
     story.append(Paragraph(
-        "Parallèlement, la généralisation fulgurante des smartphones et l’adoption massive des solutions de paiement mobile au Sénégal — notamment Wave et Orange Money — "
-        "offrent une opportunité concrète de transformation digitale de la filière. "
-        "Digitaliser la découverte, la réservation, le paiement et la validation des visites permet d’améliorer significativement l’expérience des visiteurs "
-        "tout en dotant les guides locaux et les gestionnaires de sites d’un outil fiable de pointage, de traçabilité et d’audit financier.",
+        "En parallèle, l'usage répandu du smartphone et des services de paiement mobile au Sénégal (Wave et Orange Money) ouvre la voie à une modernisation simple et accessible. "
+        "Centraliser la découverte des sites, la réservation et la validation des billets dans une même plateforme améliore l'expérience des visiteurs tout en fournissant aux guides un outil de suivi fiable.",
         s['body']
     ))
 
-    story.append(Paragraph("2. Problématique technique en Génie Logiciel", s['h2']))
+    story.append(Paragraph("2. Problématique technique", s['h2']))
     story.append(Paragraph(
-        "D’un point de vue de Génie Logiciel, la réalisation d’une telle plateforme soulève des défis d’ingénierie précis liés aux contraintes du terrain casamançais. "
-        "La problématique centrale du projet peut être formulée ainsi :",
+        "Du point de vue du génie logiciel, concevoir une telle application soulève une question précise : "
+        "<i>comment bâtir une architecture logicielle distribuée (mobile et Web), découplée et sécurisée, capable de maintenir la consultation des données essentielles hors ligne, "
+        "d'empêcher la double validation d'un billet numérique par QR Code et de concilier le paiement mobile simulé avec le règlement sur place ?</i>",
         s['body']
     ))
-    story.append(Paragraph(
-        "<i>« Comment concevoir et implémenter une architecture logicielle distribuée (Mobile et Web), hautement découplée et sécurisée, "
-        "capable de garantir la continuité de consultation en mode déconnecté (Offline-First), d’assurer l’intégrité transactionnelle des billets numériques "
-        "par QR Code cryptographique contre toute tentative de réutilisation frauduleuse, et de concilier de façon robuste les flux de paiement mobile électronique et le règlement en espèces au guichet ? »</i>",
-        ParagraphStyle('Problematique', parent=s['body'], leftIndent=15, rightIndent=15, textColor=COLOR_PRIMARY, fontName='Helvetica-Oblique')
-    ))
 
-    story.append(Paragraph("3. Objectif du rapport", s['h2']))
+    story.append(Paragraph("3. Objectifs et intérêt du rapport", s['h2']))
     story.append(Paragraph(
-        "L’objectif principal de ce rapport est de démontrer comment les principes fondamentaux, les méthodes et les patrons de conception du Génie Logiciel "
-        "ont été appliqués de manière rigoureuse et professionnelle à chaque étape du cycle de vie du projet. "
-        "Il s’agit notamment d’illustrer la conduite du projet selon la méthode Agile Scrum, le recueil structuré des besoins, "
-        "leur modélisation formelle à travers les diagrammes UML (Cas d'utilisation, Activités, Séquence, États-Transitions, Classes et Composants), "
-        "le choix et la justification d’une architecture 3-tiers découplée, ainsi que la mise en œuvre d'une stratégie d'assurance qualité "
-        "combinant gestion typée des exceptions et tests automatisés.",
+        "L'objectif général du projet est de livrer une plateforme opérationnelle déployée en ligne couvrant tout le cycle d'une visite, "
+        "de la découverte géographique jusqu'au pointage par le guide. Les objectifs spécifiques consistent à appliquer les bonnes pratiques du génie logiciel : "
+        "conduite de projet structurée, spécification et modélisation UML fidèles au système, conception 3-tiers découplée, sécurisation des opérations sensibles "
+        "(hachage BCrypt, contrôle anti-rejeu serveur) et validation par des tests automatisés.",
         s['body']
     ))
 
     story.append(Paragraph("4. Annonce du plan", s['h2']))
     story.append(Paragraph(
-        "Afin de répondre méthodiquement à la problématique posée, ce mémoire est structuré en quatre chapitres complémentaires :",
+        "Ce rapport s'organise en quatre chapitres. Le premier présente la gestion de projet, la méthodologie suivie, les choix techniques et la répartition des tâches au sein du binôme. "
+        "Le deuxième détaille la spécification des besoins, les User Stories et les diagrammes UML comportementaux. "
+        "Le troisième expose la conception logicielle 3-tiers, les diagrammes structurels et les patrons appliqués. "
+        "Le quatrième présente l'implémentation concrète, les captures réelles de l'application, les algorithmes clés, la sécurité et les résultats des tests, avant la conclusion générale.",
         s['body']
     ))
-    story.append(Paragraph("• <b>Chapitre 1 : Gestion de projet et approche méthodologique</b> présente l’environnement technique, l’organisation Agile Scrum, les métriques de qualité logicielle (norme ISO/IEC 25010), la justification des choix technologiques et la répartition équilibrée des tâches au sein du binôme (matrice RACI).", s['bullet']))
-    story.append(Paragraph("• <b>Chapitre 2 : Spécification et Analyse des besoins (Cahier des charges)</b> formalise le recueil d’exigences sur le terrain, détaille les User Stories et leurs critères d’acceptation Gherkin, et développe la modélisation UML comportementale complète du système.", s['bullet']))
-    story.append(Paragraph("• <b>Chapitre 3 : Conception du système (Génie Logiciel)</b> explicite l’architecture 3-tiers découplée, les diagrammes structurels de composants, de packages, de déploiement cloud sécurisé, le modèle de classes métier orienté objet et les patrons de conception (Design Patterns) appliqués.", s['bullet']))
-    story.append(Paragraph("• <b>Chapitre 4 : Implémentation et tests fonctionnels</b> expose le développement modulaire de la solution, les galeries d'écrans réels, les algorithmes clés (formule géodésique de Haversine et contrôle anti-rejeu), la gestion des exceptions et la validation par les grilles de tests automatisés et fonctionnels.", s['bullet']))
     story.append(PageBreak())
 
     # =========================================================================
-    # CHAPITRE 1 : GESTION DE PROJET ET APPROCHE MÉTHODOLOGIQUE
+    # CHAPITRE 1
     # =========================================================================
-    story.append(Paragraph("CHAPITRE 1 : GESTION DE PROJET ET APPROCHE MÉTHODOLOGIQUE", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Chapitre 1 : Gestion de projet et approche méthodologique", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
     story.append(Paragraph("1.1 Contexte technique du projet", s['h2']))
     story.append(Paragraph(
-        "Dans un projet de Génie Logiciel destiné au terrain casamançais, le contexte technique impose trois exigences majeures dès la phase de cadrage :",
+        "Le terrain casamançais impose trois contraintes techniques dès la phase de cadrage. D'abord, la diversité des appareils utilisés "
+        "(smartphones Android pour les visiteurs et les guides, navigateurs Web pour la consultation sur ordinateur) oriente le projet vers une base de code multiplateforme unique. "
+        "Ensuite, l'instabilité de la connexion mobile dans les zones insulaires exige un mécanisme de repli local afin que les favoris, les réservations et les informations de base restent consultables sans réseau. "
+        "Enfin, l'intégrité des réservations impose un contrôle strict afin d'éviter qu'un même billet soit validé deux fois.",
         s['body']
     ))
-    story.append(Paragraph("1. <b>Hétérogénéité des terminaux :</b> La diversité du parc de smartphones des visiteurs (majoritairement Android de versions variées) et la nécessité pour les gestionnaires d'accéder à la plateforme depuis des postes fixes imposent une base de code multiplateforme unifiée.", s['bullet']))
-    story.append(Paragraph("2. <b>Tolérance aux pannes et résilience réseau :</b> En raison des zones blanches ou des coupures intermittentes de connectivité sur les îles du fleuve ou les pistes rurales, l'application doit fonctionner en mode déconnecté (<i>Offline-First</i>) : les données des sites consultés et les billets réservés doivent rester lisibles hors-ligne.", s['bullet']))
-    story.append(Paragraph("3. <b>Intégrité transactionnelle et anti-rejeu :</b> Le système doit garantir qu'un billet émis ne puisse en aucun cas être validé deux fois (prévention des fraudes à l'entrée) et maintenir une stricte cohérence entre les règlements mobiles préalables et les encaissements en espèces au guichet.", s['bullet']))
 
     story.append(Paragraph("1.2 Méthodologie Agile Scrum, rituels et gestion du backlog", s['h2']))
     story.append(Paragraph(
-        "Pour répondre à ces contraintes tout en conservant une forte capacité d’adaptation aux retours de notre encadrant, nous avons adopté la méthodologie <b>Agile Scrum</b>. "
-        "Le cycle de développement s’est articulé autour de <b>sept sprints incrémentaux d’une semaine chacun</b>, chaque sprint délivrant un incrément logiciel fonctionnel et testable :",
+        "Pour avancer progressivement et intégrer rapidement les retours de notre encadrant, nous avons adopté une démarche itérative inspirée d'Agile Scrum [5]. "
+        "Le projet a été découpé en itérations hebdomadaires courtes, chacune aboutissant à un incrément vérifiable. "
+        "Les fonctionnalités ont été recensées dans un backlog priorisé puis déclinées en tâches techniques réparties entre les deux membres du binôme. "
+        "Le suivi s'est appuyé sur des points réguliers de synchronisation, des démonstrations d'avancement avec l'encadrant et un flux Git structuré en quatre branches "
+        "(colle-dev, thiamba-dev, develop et main) avec 49 commits et des revues croisées avant fusion.",
         s['body']
     ))
-    story.append(Paragraph("• <b>Sprint 1 :</b> Cadrage, étude de faisabilité, initialisation du dépôt Git partagé et modélisation initiale UML.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 2 :</b> Architecture 3-tiers, mise en place du backend Spring Boot 3 et connexion à la base MySQL 8.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 3 :</b> Interface Flutter Material 3, implémentation du catalogue patrimonial et calcul de distance géodésique.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 4 :</b> Moteur de réservation réactif (FormState), persistance locale hors-ligne via SharedPreferences.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 5 :</b> Simulation des flux de paiement (Wave, Orange Money, Guichet) et génération des billets numériques QR Code.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 6 :</b> Développement de l'Espace Guide officiel, validation anti-rejeu atomique et module d'audit de caisse.", s['bullet']))
-    story.append(Paragraph("• <b>Sprint 7 :</b> Conteneurisation Docker, déploiement cloud (Render & Aiven), campagne de tests automatisés et recette finale.", s['bullet']))
 
-    git_pr_path = 'assets/illustrations/git_pr_review.png'
-    if os.path.exists(git_pr_path):
-        story.append(Spacer(1, 4))
-        story.append(RLImage(git_pr_path, width=135*mm, height=72*mm))
-        story.append(Paragraph("Figure 1.1 : Revue croisée de code sous GitHub et validation des Pull Requests sans conflit", s['caption']))
-        story.append(Spacer(1, 4))
-
-    story.append(Paragraph("1.3 Qualité exigée : couverture de tests, dette technique et normes de codage", s['h2']))
+    story.append(Paragraph("1.3 Qualité exigée : tests, dette technique et normes de codage", s['h2']))
     story.append(Paragraph(
-        "La qualité logicielle a été encadrée selon les critères de la norme <b>ISO/IEC 25010</b> (fiabilité, maintenabilité, sécurité, portabilité et utilisabilité) :",
+        "La qualité du code a été guidée par les critères de la norme ISO/IEC 25010 [6] (fiabilité, maintenabilité, sécurité et utilisabilité). "
+        "Côté Flutter, le mode sound null safety de Dart 3 et les règles flutter_lints sont activés, et la commande flutter analyze lib/ est exécutée pour vérifier l'absence d'erreurs et d'avertissements. "
+        "Côté Java, le code respecte les conventions Spring Boot et s'appuie sur Lombok et MapStruct pour limiter le code répétitif, dans l'esprit des principes de propreté de Clean Code [3].",
         s['body']
     ))
-    story.append(Paragraph("• <b>Typage strict et null-safety :</b> Activation obligatoire du mode <i>sound null safety</i> sous Dart 3 et typage rigoureux en Java 21, éliminant les erreurs d'exécution de type <i>NullPointerException</i>.", s['bullet']))
-    story.append(Paragraph("• <b>Normes de nommage et propreté :</b> Respect scrupuleux des conventions Java CamelCase et Dart snake_case/PascalCase, respect des principes SOLID et application continue de la règle du Boy Scout.", s['bullet']))
-    story.append(Paragraph("• <b>Analyse statique continue :</b> Exécution systématique de <code>flutter analyze</code> avant chaque commit, garantissant un score de <b>0 issue (0 warning, 0 error)</b>.", s['bullet']))
-    story.append(Paragraph("• <b>Couverture de tests :</b> Approche combinée associant tests unitaires (JUnit 5 & Mockito pour la logique métier, calcul Haversine et anti-rejeu) et tests fonctionnels d'intégration sur émulateurs Android et navigateurs Web.", s['bullet']))
+    story.append(Paragraph(
+        "La vérification combine des tests unitaires automatisés sur la logique critique (contrôle anti-rejeu, hachage BCrypt, formule de Haversine, sérialisation JSON), "
+        "des tests de widgets Flutter et une recette fonctionnelle sur l'application déployée. "
+        "La dette technique identifiée pendant le développement — notamment l'accès direct aux repositories sur trois contrôleurs secondaires — est documentée de manière transparente dans ce rapport.",
+        s['body']
+    ))
 
     story.append(Paragraph("1.4 Justification des choix technologiques", s['h2']))
     story.append(Paragraph(
-        "Chaque brique technique a été sélectionnée à l’issue d’une analyse comparative rigoureuse fondée sur la performance, la maturité industrielle et la viabilité académique :",
+        "Chaque technologie a été retenue après comparaison selon sa maturité, sa productivité en équipe réduite et sa compatibilité avec un déploiement cloud gratuit en contexte universitaire.",
         s['body']
     ))
-
-    tech_table_data = [
-        [Paragraph("Domaine", s['th']), Paragraph("Choix retenu", s['th']), Paragraph("Alternatives écartées", s['th']), Paragraph("Justification technique de Génie Logiciel", s['th'])],
-        [
-            Paragraph("<b>Frontend Mobile & Web</b>", s['td']),
-            Paragraph("<b>Flutter 3 (Dart 3)</b>", s['td']),
-            Paragraph("React Native, Ionic, Angular", s['td']),
-            Paragraph("Base de code unique pour Android et Web, compilation native AOT très performante, typage fort et richesse de l'écosystème Material 3.", s['td'])
-        ],
-        [
-            Paragraph("<b>Backend API REST</b>", s['td']),
-            Paragraph("<b>Spring Boot 3 (Java 21)</b>", s['td']),
-            Paragraph("Node.js (Express), Django, PHP", s['td']),
-            Paragraph("Robustesse du typage statique, écosystème d'entreprise éprouvé, injection de dépendances native (IoC), Spring Data JPA et excellente maintenabilité.", s['td'])
-        ],
-        [
-            Paragraph("<b>Base de données</b>", s['td']),
-            Paragraph("<b>MySQL 8 (Aiven Cloud)</b>", s['td']),
-            Paragraph("MongoDB, PostgreSQL", s['td']),
-            Paragraph("Modèle relationnel strict indispensable pour l'intégrité référentielle des réservations et comptes, hébergement managé haute disponibilité avec SSL.", s['td'])
-        ],
-        [
-            Paragraph("<b>Déploiement Cloud</b>", s['td']),
-            Paragraph("<b>Docker + Render + Nginx</b>", s['td']),
-            Paragraph("Hébergement VPS manuel", s['td']),
-            Paragraph("Portabilité complète dev/prod via conteneurs Docker, intégration continue automatisée sur Git, terminaison TLS 1.3 et gestion SNI par reverse-proxy.", s['td'])
-        ],
-    ]
-    t_tech = Table(tech_table_data, colWidths=[32*mm, 35*mm, 35*mm, 68*mm])
-    t_tech.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_tech)
-    story.append(Spacer(1, 8))
+    story.append(Paragraph("Tableau 2 : Justification des choix technologiques", s['t_title']))
+    story.append(make_table(s, ["Domaine", "Choix retenu", "Alternatives écartées", "Justification technique"], TECH_ROWS, [30*mm, 34*mm, 30*mm, 76*mm]))
 
     story.append(Paragraph("1.5 Répartition des rôles et matrice RACI", s['h2']))
     story.append(Paragraph(
-        "Afin d’assurer une progression parallèle efficace tout en garantissant une maîtrise globale du système par les deux membres du binôme, "
-        "les responsabilités ont été réparties selon la matrice RACI présentée ci-dessous (R : Réalisateur, A : Approbateur, C : Consulté, I : Informé) :",
+        "Le travail a été partagé en deux pôles complémentaires reflétés directement dans l'arborescence du code source (features_colle et features_thiamba), "
+        "tout en conservant une compréhension commune de l'architecture globale. Le tableau 3 synthétise cette répartition selon la matrice RACI (R : Réalisateur, A : Approbateur, C : Consulté, I : Informé).",
         s['body']
     ))
-
-    raci_data = [
-        [Paragraph("Activité / Module du projet", s['th']), Paragraph("Collé SYLL", s['th']), Paragraph("Ndeye Thiamba FAYE", s['th']), Paragraph("Encadrant (M. FATY)", s['th'])],
-        [Paragraph("Analyse des besoins et modélisation UML formelle", s['td']), Paragraph("<b>R</b> (Réalisateur)", s['td_center']), Paragraph("<b>R</b> (Réalisateur)", s['td_center']), Paragraph("<b>A / C</b>", s['td_center'])],
-        [Paragraph("Architecture backend Spring Boot 3 & API REST JSON", s['td']), Paragraph("<b>R / A</b> (Lead)", s['td_center']), Paragraph("<b>C</b> (Consultée)", s['td_center']), Paragraph("<b>I</b>", s['td_center'])],
-        [Paragraph("Modélisation SGBD MySQL 8 & Déploiement Cloud Docker/Render", s['td']), Paragraph("<b>R / A</b> (Lead)", s['td_center']), Paragraph("<b>C</b> (Consultée)", s['td_center']), Paragraph("<b>I</b>", s['td_center'])],
-        [Paragraph("Interface UI/UX Flutter, Catalogue immersif & Calcul Haversine", s['td']), Paragraph("<b>C</b> (Consultée)", s['td_center']), Paragraph("<b>R / A</b> (Lead)", s['td_center']), Paragraph("<b>I</b>", s['td_center'])],
-        [Paragraph("Module Réservation (FormState), Paiement & Billetterie QR", s['td']), Paragraph("<b>C</b> (Consultée)", s['td_center']), Paragraph("<b>R / A</b> (Lead)", s['td_center']), Paragraph("<b>I</b>", s['td_center'])],
-        [Paragraph("Espace Guide officiel, validation anti-rejeu et rédaction du mémoire", s['td']), Paragraph("<b>R</b> (Réalisatrice)", s['td_center']), Paragraph("<b>R</b> (Réalisatrice)", s['td_center']), Paragraph("<b>A</b> (Approbateur)", s['td_center'])],
-    ]
-    t_raci = Table(raci_data, colWidths=[70*mm, 35*mm, 35*mm, 30*mm])
-    t_raci.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_raci)
+    story.append(Paragraph("Tableau 3 : Matrice RACI de répartition des responsabilités", s['t_title']))
+    story.append(make_table(s, ["Activité / Module", "Collé SYLL", "Ndeye Thiamba FAYE", "Encadrant (M. FATY)"], RACI_ROWS, [74*mm, 32*mm, 34*mm, 30*mm]))
     story.append(PageBreak())
 
     # =========================================================================
-    # CHAPITRE 2 : SPÉCIFICATION ET ANALYSE DES BESOINS
+    # CHAPITRE 2
     # =========================================================================
-    story.append(Paragraph("CHAPITRE 2 : SPÉCIFICATION ET ANALYSE DES BESOINS", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Chapitre 2 : Spécification et analyse des besoins", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
-    story.append(Paragraph("2.1 Recueil des besoins et étude d'opportunité terrain", s['h2']))
+    story.append(Paragraph("2.1 Recueil des besoins", s['h2']))
     story.append(Paragraph(
-        "L’identification des besoins s’est appuyée sur une démarche empirique de terrain combinant plusieurs méthodes complémentaires : "
-        "des entretiens semi-directifs menés auprès de guides accrédités à Ziguinchor, Oussouye et Carabane pour appréhender leurs méthodes d'accueil et de pointage, "
-        "des questionnaires adressés à des touristes nationaux et internationaux pour cerner leurs attentes en matière de géolocalisation et de paiement mobile, "
-        "ainsi que des sessions hebdomadaires d'arbitrage fonctionnel avec notre encadrant.",
+        "Les besoins ont été identifiés à partir de l'observation des pratiques touristiques locales en Casamance, d'échanges informels avec des acteurs du terrain, "
+        "de l'étude de plateformes existantes de réservation et de réunions de cadrage régulières avec notre encadrant. "
+        "Cette démarche a permis de dégager les priorités concrètes : accès rapide aux informations clés d'un site, repérage géographique, réservation simple avec paiement mobile ou règlement sur place, et outil de contrôle utilisable par un guide.",
         s['body']
     ))
 
-    story.append(Paragraph("2.2 Acteurs, User Stories et critères d'acceptation Gherkin", s['h2']))
+    story.append(Paragraph("2.2 Acteurs, User Stories et critères d'acceptation", s['h2']))
     story.append(Paragraph(
-        "L’analyse du domaine fait ressortir trois acteurs principaux : le <b>Touriste</b> (qui découvre les circuits, réserve et présente son billet QR), "
-        "le <b>Guide Touristique</b> (qui s'authentifie par PIN, valide les billets à l'entrée et contrôle la caisse) et l’<b>Administrateur</b> (qui supervise la plateforme). "
-        "Les besoins ont été formalisés en huit User Stories (US-01 à US-08) selon le standard <i>Gherkin</i> (Étant donné / Quand / Alors) :",
+        "L'application fait intervenir deux acteurs opérationnels dans l'interface : le <b>Touriste</b> (qui consulte le catalogue, explore la carte, gère ses favoris, publie des avis, réserve et présente son billet QR Code) "
+        "et le <b>Guide touristique</b> (qui accède à l'espace guide pour vérifier les réservations, valider les visites effectuées et suivre les encaissements en espèces). "
+        "L'administration du catalogue (CRUD sur /api/patrimoines) s'effectue directement via l'API REST ou la base de données, sans interface dédiée dans cette version.",
         s['body']
     ))
-
-    us_data = [
-        [Paragraph("ID", s['th']), Paragraph("Acteur", s['th']), Paragraph("User Story", s['th']), Paragraph("Critères d'acceptation (Gherkin)", s['th'])],
-        [Paragraph("<b>US-01</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Consulter le catalogue géolocalisé trié par proximité.", s['td']), Paragraph("<b>Étant donné</b> la position GPS activée, <b>quand</b> le catalogue s'ouvre, <b>alors</b> chaque site affiche sa distance exacte en km calculée par Haversine.", s['td'])],
-        [Paragraph("<b>US-02</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Consulter les sites et favoris sans connexion Internet.", s['td']), Paragraph("<b>Étant donné</b> une absence de réseau 4G, <b>quand</b> l'utilisateur ouvre ses favoris, <b>alors</b> les données en cache local s'affichent instantanément.", s['td'])],
-        [Paragraph("<b>US-03</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Filtrer les circuits par catégorie patrimoniale.", s['td']), Paragraph("<b>Quand</b> un filtre (Historique, Culturel, Naturel) est sélectionné, <b>alors</b> la liste se met à jour immédiatement de façon réactive.", s['td'])],
-        [Paragraph("<b>US-04</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Réserver une visite via un formulaire réactif contrôlé.", s['td']), Paragraph("<b>Étant donné</b> des champs valides dans FormState, <b>quand</b> le formulaire est soumis, <b>alors</b> le montant total est calculé automatiquement.", s['td'])],
-        [Paragraph("<b>US-05</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Choisir un mode de règlement Wave, Orange Money ou Guichet.", s['td']), Paragraph("<b>Quand</b> le mode est validé, <b>alors</b> le statut de réservation passe à CONFIRMEE (mobile) ou EN_ATTENTE (guichet).", s['td'])],
-        [Paragraph("<b>US-06</b>", s['td_code']), Paragraph("Touriste", s['td']), Paragraph("Obtenir un billet numérique haute densité avec QR Code unique.", s['td']), Paragraph("<b>Étant donné</b> une réservation confirmée, <b>quand</b> le billet est généré, <b>alors</b> le QR Code encode la référence unique et les métadonnées.", s['td'])],
-        [Paragraph("<b>US-07</b>", s['td_code']), Paragraph("Guide", s['td']), Paragraph("Scanner ou saisir un billet dans l'Espace Guide pour le valider.", s['td']), Paragraph("<b>Étant donné</b> un billet valide, <b>quand</b> le guide le valide, <b>alors</b> son statut devient UTILISEE et tout second scan échoue (anti-rejeu).", s['td'])],
-        [Paragraph("<b>US-08</b>", s['td_code']), Paragraph("Guide / Admin", s['td']), Paragraph("Consulter le journal des réservations et l'audit de caisse.", s['td']), Paragraph("<b>Quand</b> le tableau de bord guide s'ouvre, <b>alors</b> le total des entrées et le montant encaissé en caisse sont affichés.", s['td'])],
-    ]
-    t_us = Table(us_data, colWidths=[14*mm, 18*mm, 48*mm, 90*mm])
-    t_us.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2.5),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_us)
-    story.append(Spacer(1, 8))
+    story.append(Paragraph("Tableau 4 : Synthèse des User Stories et critères d'acceptation (Gherkin)", s['t_title']))
+    story.append(make_table(s, ["ID", "Acteur", "User Story", "Critère d'acceptation (Gherkin)"], US_ROWS, [15*mm, 18*mm, 49*mm, 88*mm]))
 
     story.append(Paragraph("2.3 Spécification des besoins fonctionnels", s['h2']))
     story.append(Paragraph(
-        "Les besoins ont été articulés autour de six modules fonctionnels applicatifs majeurs (F1 à F6) :",
+        "Les exigences utilisateur se traduisent en six modules fonctionnels (F1 à F6) couvrant l'ensemble du parcours applicatif.",
         s['body']
     ))
-
-    func_data = [
-        [Paragraph("Code", s['th']), Paragraph("Module Fonctionnel", s['th']), Paragraph("Description Détaillée du Service Logiciel", s['th'])],
-        [Paragraph("<b>F1</b>", s['td_code']), Paragraph("Catalogue & Distance Haversine", s['td']), Paragraph("Affichage dynamique des fiches patrimoniales avec photos, coordonnées géodésiques, horaires, tarifs et tri automatique par proximité du visiteur.", s['td'])],
-        [Paragraph("<b>F2</b>", s['td_code']), Paragraph("Gestionnaire Favoris Offline", s['td']), Paragraph("Sauvegarde et synchronisation locale persistante via SharedPreferences permettant une consultation complète des circuits sans connexion réseau.", s['td'])],
-        [Paragraph("<b>F3</b>", s['td_code']), Paragraph("Moteur de Réservation Réactif", s['td']), Paragraph("Gestion du formulaire FormState, contrôle en direct des saisies (regex, dates futures), sélection du nombre de visiteurs et calcul en temps réel du coût.", s['td'])],
-        [Paragraph("<b>F4</b>", s['td_code']), Paragraph("Passerelle de Paiement Hybride", s['td']), Paragraph("Prise en charge du règlement dématérialisé (simulation d'API marchande Wave / Orange Money) et du paiement différé en espèces au guichet physique.", s['td'])],
-        [Paragraph("<b>F5</b>", s['td_code']), Paragraph("Billetterie & QR Code Crypté", s['td']), Paragraph("Génération automatique du billet numérique structuré, intégration d'un QR Code haute densité encodant la référence et disponible hors-ligne.", s['td'])],
-        [Paragraph("<b>F6</b>", s['td_code']), Paragraph("Espace Guide & Audit de Caisse", s['td']), Paragraph("Interface sécurisée par code PIN (2026) pour la validation des arrivées par scan caméra ou saisie manuelle, contrôle anti-rejeu et audit financier.", s['td'])],
-    ]
-    t_func = Table(func_data, colWidths=[15*mm, 50*mm, 105*mm])
-    t_func.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2.5),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_func)
-    story.append(Spacer(1, 8))
+    story.append(Paragraph("Tableau 5 : Spécification des modules fonctionnels (F1 à F6)", s['t_title']))
+    story.append(make_table(s, ["Code", "Module fonctionnel", "Description détaillée"], FUNC_ROWS, [14*mm, 44*mm, 112*mm]))
 
     story.append(Paragraph("2.4 Spécification des besoins non fonctionnels et contraintes", s['h2']))
-    story.append(Paragraph("• <b>Performance :</b> Temps de réponse des endpoints REST inférieur à 200 ms sous charge nominale, interface fluide à 60 fps sous Flutter, affichage instantané du cache local dès le démarrage.", s['bullet']))
-    story.append(Paragraph("• <b>Sécurité :</b> Chiffrement systématique des échanges réseau par SSL/TLS (HTTPS & JDBC Aiven), hachage adaptatif des mots de passe avec BCrypt et vérification stricte anti-rejeu côté serveur.", s['bullet']))
-    story.append(Paragraph("• <b>Évolutivité :</b> Architecture REST sans état (stateless) facilitant le dimensionnement horizontal et l'intégration future des API marchandes officielles Wave/OM.", s['bullet']))
-    story.append(Paragraph("• <b>Ergonomie & Accessibilité :</b> Respect scrupuleux des directives Material 3 et des ratios de contraste WCAG AA pour une lisibilité parfaite sous forte luminosité tropicale.", s['bullet']))
-    story.append(PageBreak())
-
-    # =========================================================================
-    # 2.5 MODÉLISATION UML DES BESOINS
-    # =========================================================================
-    story.append(Paragraph("2.5 Modélisation UML des besoins (Vues Dynamiques & Comportementales)", s['h2']))
     story.append(Paragraph(
-        "Afin de formaliser avec toute la rigueur du Génie Logiciel les interactions et les flux dynamiques du système, "
-        "nous présentons ci-après les diagrammes UML élaborés selon la norme OMG :",
+        "<b>Performance et réactivité.</b> Les appels réseau côté Flutter sont protégés par des délais d'expiration courts (2 à 4 secondes) afin d'éviter le blocage de l'interface. "
+        "L'affichage immédiat des données locales ou embarquées atténue l'effet du démarrage à froid du serveur sur l'hébergement gratuit Render.",
         s['body']
     ))
-
-    # Figure 2.1 : Use Case
-    uc_path = 'assets/illustrations/uml_use_case.png'
-    if os.path.exists(uc_path):
-        story.append(RLImage(uc_path, width=155*mm, height=105*mm))
-        story.append(Paragraph("Figure 2.1 : Diagramme UML global des Cas d'Utilisation du système", s['caption']))
-        story.append(Spacer(1, 4))
-
     story.append(Paragraph(
-        "<b>Analyse du Diagramme de Cas d'Utilisation :</b> Le diagramme structure les fonctionnalités autour des trois acteurs métier. "
-        "On note l'usage de relations <i>«include»</i> fondamentales (le calcul de proximité Haversine est obligatoirement inclus lors de la consultation du catalogue, "
-        "la validation réactive FormState est incluse dans la réservation, et le contrôle anti-rejeu est inclus dans la validation du billet). "
-        "Les modalités de règlement (Wave, Orange Money, Guichet) et l'encaissement d'espèces constituent quant à elles des extensions <i>«extend»</i> bien isolées.",
+        "<b>Sécurité.</b> Les mots de passe sont hachés avec BCrypt dans les tables utilisateurs et comptes_mobile et ne sont jamais renvoyés dans les réponses JSON de l'API. "
+        "La validation d'un billet est protégée côté serveur par un contrôle anti-rejeu qui rejette toute seconde validation d'un billet déjà au statut EFFECTUEE (HTTP 409 Conflict). "
+        "Les échanges entre le backend et MySQL sur Aiven transitent par une connexion JDBC chiffrée SSL/TLS configurée par variables d'environnement.",
+        s['body']
+    ))
+    story.append(Paragraph(
+        "<b>Évolutivité et maintenabilité.</b> L'API REST sans état permet de faire évoluer séparément l'application cliente et le serveur, et prépare le branchement ultérieur des API marchandes réelles Wave et Orange Money. "
+        "L'interface suit les composants Material 3 et s'adapte aux écrans mobiles comme aux navigateurs de bureau.",
         s['body']
     ))
     story.append(PageBreak())
 
-    # Figure 2.2 : Diagramme d'Activités
-    act_path = 'assets/illustrations/uml_activity_booking.png'
-    if os.path.exists(act_path):
-        story.append(RLImage(act_path, width=115*mm, height=150*mm))
-        story.append(Paragraph("Figure 2.2 : Diagramme d'Activités UML — Parcours de Réservation et Paiement Hybride", s['caption']))
-        story.append(Spacer(1, 4))
-
+    story.append(Paragraph("2.5 Modélisation UML des besoins", s['h2']))
     story.append(Paragraph(
-        "<b>Analyse du Diagramme d'Activités :</b> Ce diagramme modélise le cycle d'aiguillage d'une réservation. "
-        "En cas de saisie invalide, le contrôleur FormState bloque l'opération et invite à la correction. "
-        "En cas de succès, le calcul du montant total s'exécute, puis le flux bifurque selon le mode choisi (paiement mobile instantané ou guichet). "
-        "La barre de synchronisation (Join) garantit que quelle que soit l'option, le code unique de réservation CAS-RES-XXXX et le billet QR sont générés et placés en cache local.",
+        "Les cinq diagrammes suivants formalisent les interactions entre les acteurs et le système, tels qu'ils sont réellement implémentés dans l'application. "
+        "Les fichiers sources PlantUML correspondants sont conservés dans le dépôt du projet (dossier assets/uml/).",
+        s['body']
+    ))
+
+    story.append(fig_block(s, "assets/uml/fig2_1_use_case.png", 162, 113, "Figure 2.1 : Diagramme de cas d'utilisation du système"))
+    story.append(Paragraph(
+        "Le diagramme de cas d'utilisation distingue clairement les opérations accessibles au touriste de celles réservées au guide. "
+        "La consultation des fiches inclut le calcul de distance par Haversine ; la réservation inclut la validation du formulaire FormState et le choix du paiement, "
+        "avec le choix d'un guide local comme extension facultative. Côté guide, la validation d'un billet inclut systématiquement le contrôle anti-rejeu côté serveur.",
         s['body']
     ))
     story.append(PageBreak())
 
-    # Figure 2.3 : Séquence Réservation
-    seq_book_path = 'assets/illustrations/uml_sequence_booking.png'
-    if os.path.exists(seq_book_path):
-        story.append(RLImage(seq_book_path, width=158*mm, height=105*mm))
-        story.append(Paragraph("Figure 2.3 : Diagramme de Séquence Système — Réservation et Délivrance du Billet QR", s['caption']))
-        story.append(Spacer(1, 4))
-
+    story.append(fig_block(s, "assets/uml/fig2_2_seq_reservation.png", 162, 105, "Figure 2.2 : Diagramme de séquence — Réservation et affichage du billet QR Code"))
     story.append(Paragraph(
-        "<b>Analyse de la Séquence de Réservation :</b> Le diagramme de séquence explicite le découplage asynchrone entre la vue Flutter, "
-        "le service applicatif Dart, l'API REST Spring Boot et la persistance relationnelle MySQL Aiven. "
-        "L'appel HTTP POST crée la réservation dans un état initial <i>EN_ATTENTE</i>, qui est immédiatement mis à jour à <i>CONFIRMEE</i> dès validation du paiement mobile. "
-        "La dernière étape illustre la génération locale du QR Code cryptographique et sa mémorisation persistante dans <i>SharedPreferences</i>.",
+        "Ce diagramme décrit la création d'une réservation. Après validation locale du formulaire et génération du code ZIG-xxxxx, le service Flutter envoie une requête POST /api/reservations. "
+        "Si le réseau est indisponible ou si le délai de 4 secondes expire, le fragment alt montre que la réservation reste tout de même sauvegardée dans SharedPreferences afin que le billet puisse être affiché.",
         s['body']
     ))
-    story.append(Spacer(1, 6))
 
-    # Figure 2.4 : Séquence Validation Guide
-    seq_val_path = 'assets/illustrations/uml_sequence_validation.png'
-    if os.path.exists(seq_val_path):
-        story.append(RLImage(seq_val_path, width=158*mm, height=100*mm))
-        story.append(Paragraph("Figure 2.4 : Diagramme de Séquence Système — Contrôle d'Accès et Validation Anti-Rejeu", s['caption']))
-        story.append(Spacer(1, 4))
-
+    story.append(fig_block(s, "assets/uml/fig2_3_seq_validation_guide.png", 162, 100, "Figure 2.3 : Diagramme de séquence — Validation d'un billet par le guide et contrôle anti-rejeu"))
     story.append(Paragraph(
-        "<b>Analyse du Contrôle Anti-Rejeu :</b> Cette modélisation formalise le cœur de sécurité de la billetterie. "
-        "Dans le fragment alternatif (alt), si le billet scanné possède déjà le statut <i>UTILISEE</i>, le serveur lève immédiatement l'exception métier "
-        "<code>ReservationAlreadyUsedException</code> renvoyant un code HTTP 409 Conflict qui déclenche une alerte visuelle rouge sur le terminal du guide. "
-        "Dans le cas nominal, la mise à jour atomique bascule le statut vers <i>UTILISEE</i> avec horodatage strict et incrémente la caisse.",
+        "Lors du contrôle sur site, le guide ouvre l'espace guide via le PIN local (2026) et saisit la référence du billet. "
+        "La requête PUT /api/reservations/{code}/statut demande le passage à l'état EFFECTUEE. Si le billet possède déjà ce statut en base, le serveur lève ReservationAlreadyUsedException et renvoie un code HTTP 409 Conflict.",
         s['body']
     ))
     story.append(PageBreak())
 
-    # Figure 2.5 : États-Transitions
-    state_path = 'assets/illustrations/uml_state_machine.png'
-    if os.path.exists(state_path):
-        story.append(RLImage(state_path, width=145*mm, height=92*mm))
-        story.append(Paragraph("Figure 2.5 : Diagramme d'États-Transitions du Cycle de Vie d'une Réservation", s['caption']))
-        story.append(Spacer(1, 4))
-
+    story.append(fig_block(s, "assets/uml/fig2_4_activites_reservation.png", 118, 142, "Figure 2.4 : Diagramme d'activités — Parcours complet de réservation"))
     story.append(Paragraph(
-        "<b>Analyse du Cycle de Vie :</b> Une entité Réservation parcourt un graphe d'états fini et déterministe. "
-        "L'état initial mène à <i>EN_ATTENTE</i> (création avec paiement guichet) ou directement à <i>CONFIRMEE</i> (si réglée par mobile money). "
-        "L'état <i>CONFIRMEE</i> bascule de manière irréversible vers <i>UTILISEE</i> dès que le guide officiel procède au contrôle sur site. "
-        "L'état puits <i>ANNULEE</i> capture les révocations préalables, garantissant qu'aucune transition ne puisse réactiver un billet annulé.",
+        "Le diagramme d'activités met en évidence la boucle de validation FormState, le calcul du montant incluant le tarif journalier éventuel du guide "
+        "et l'aiguillage entre paiement mobile simulé (statut CONFIRMEE) et règlement sur place (statut EN_ATTENTE).",
+        s['body']
+    ))
+    story.append(PageBreak())
+
+    story.append(fig_block(s, "assets/uml/fig2_5_etats_reservation.png", 155, 87, "Figure 2.5 : Diagramme d'états-transitions d'une réservation"))
+    story.append(Paragraph(
+        "Une réservation évolue parmi quatre états exactement : EN_ATTENTE, CONFIRMEE, EFFECTUEE et ANNULEE. "
+        "Les états EFFECTUEE et ANNULEE sont terminaux : une réservation annulée ne peut plus être validée (HTTP 400) et un billet déjà effectué ne peut plus être revalidé (HTTP 409).",
         s['body']
     ))
     story.append(PageBreak())
 
     # =========================================================================
-    # CHAPITRE 3 : CONCEPTION DU SYSTÈME
+    # CHAPITRE 3
     # =========================================================================
-    story.append(Paragraph("CHAPITRE 3 : CONCEPTION DU SYSTÈME (GÉNIE LOGICIEL)", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Chapitre 3 : Conception du système", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
-    story.append(Paragraph("3.1 Architecture logicielle 3-Tiers et déploiement Cloud", s['h2']))
+    story.append(Paragraph("3.1 Architecture logicielle 3-tiers", s['h2']))
     story.append(Paragraph(
-        "Conformément aux exigences de découplage et d’évolutivité du Génie Logiciel, le système repose sur une architecture 3-tiers distribuée : "
-        "le <b>Tiers Présentation</b> (application cliente Flutter multiplateforme Android/Web gérant l'affichage Material 3 et le cache hors-ligne), "
-        "le <b>Tiers Métier</b> (serveur d'applications Spring Boot 3 sous Java 21 exposant des endpoints REST JSON et appliquant les règles de gestion transactionnelles) "
-        "et le <b>Tiers Données</b> (cluster MySQL 8 hébergé dans le cloud Aiven avec chiffrement matériel SSL/TLS) :",
+        "Le système repose sur une architecture 3-tiers qui sépare nettement la présentation, le traitement métier et le stockage des données [1]. "
+        "La couche présentation est assurée par l'application Flutter (Android et Web), qui gère l'affichage Material 3, la géolocalisation et le cache local SharedPreferences. "
+        "La couche métier est portée par l'API REST Spring Boot 3.2.5 (ms-patrimoine), qui expose les ressources JSON et applique les règles de validation et de sécurité. "
+        "La couche données repose sur MySQL 8 hébergé chez Aiven.",
+        s['body']
+    ))
+    story.append(Paragraph(
+        "Ce découplage permet de modifier l'interface mobile ou Web sans toucher au schéma relationnel, tout en autorisant plusieurs types de clients à consommer les mêmes routes REST.",
         s['body']
     ))
 
-    # Figure 3.1 : Déploiement 3-Tiers
-    dep_path = 'assets/illustrations/uml_architecture_3tiers.png'
-    if os.path.exists(dep_path):
-        story.append(RLImage(dep_path, width=158*mm, height=110*mm))
-        story.append(Paragraph("Figure 3.1 : Architecture Logicielle 3-Tiers et Déploiement Cloud Sécurisé (Render & Aiven)", s['caption']))
-        story.append(Spacer(1, 4))
-
-    story.append(Paragraph("3.2 Diagramme de composants du système distribué", s['h2']))
+    story.append(Paragraph("3.2 Diagramme de composants", s['h2']))
+    story.append(fig_block(s, "assets/uml/fig3_1_composants.png", 162, 95, "Figure 3.1 : Diagramme de composants du système distribué"))
     story.append(Paragraph(
-        "Le diagramme de composants illustre l'indépendance et les interfaces de communication entre les sous-systèmes logiciels :",
-        s['body']
-    ))
-
-    # Figure 3.2 : Composants
-    cmp_path = 'assets/illustrations/uml_components.png'
-    if os.path.exists(cmp_path):
-        story.append(RLImage(cmp_path, width=158*mm, height=95*mm))
-        story.append(Paragraph("Figure 3.2 : Diagramme de Composants du Système Distribué (Client Flutter & API Spring Boot)", s['caption']))
-        story.append(Spacer(1, 4))
-
-    story.append(Paragraph(
-        "Côté client, les modules spécialisés (<i>CatalogComponent</i>, <i>BookingComponent</i>, <i>GuideComponent</i>) "
-        "s'appuient sur un gestionnaire de cache local <i>LocalCacheManager</i> et consomment l'API REST via le protocole HTTPS. "
-        "Côté backend, les requêtes traversent la couche des contrôleurs (@RestController), sont déléguées aux services métier transactionnels (@Service) "
-        "qui exploitent Spring Data JPA pour interroger le SGBD MySQL, tandis qu'un intercepteur global (@ControllerAdvice) centralise le traitement des anomalies.",
+        "Côté Flutter, les écrans s'appuient sur cinq services spécialisés (PatrimoineService, ReservationService, AuthService, FavoritesService et LocationService) "
+        "qui orchestrent les appels HTTP et le repli sur SharedPreferences. Côté Spring Boot, PatrimoineController délègue ses traitements à PatrimoineServiceImpl et au mapper MapStruct ; "
+        "les trois contrôleurs mobiles (ReservationMobileController, AuthMobileController et AvisMobileController) s'appuient directement sur leurs repositories JPA et sur GlobalExceptionHandler.",
         s['body']
     ))
     story.append(PageBreak())
 
-    story.append(Paragraph("3.3 Diagramme de packages et modularité", s['h2']))
+    story.append(Paragraph("3.3 Diagramme de packages", s['h2']))
+    story.append(fig_block(s, "assets/uml/fig3_2_packages.png", 160, 92, "Figure 3.2 : Diagramme de packages (Flutter et Spring Boot)"))
+    story.append(Paragraph("Tableau 6 : Organisation réelle des packages frontend et backend", s['t_title']))
+    story.append(make_table(s, ["Couche", "Packages", "Responsabilité principale"], PKG_ROWS, [30*mm, 54*mm, 86*mm]))
+
+    story.append(Paragraph("3.4 Diagramme de déploiement", s['h2']))
+    story.append(fig_block(s, "assets/uml/fig3_3_deploiement.png", 162, 90, "Figure 3.3 : Diagramme de déploiement sur Render et Aiven"))
     story.append(Paragraph(
-        "Afin de garantir une lisibilité et une maintenabilité optimales du code source, l’organisation suit un découpage par fonctionnalité métier côté frontend et par couche architecturale côté backend :",
-        s['body']
-    ))
-
-    pkg_table_data = [
-        [Paragraph("Couche", s['th']), Paragraph("Organisation des Packages", s['th']), Paragraph("Responsabilité et Rôle Architectural", s['th'])],
-        [
-            Paragraph("<b>Frontend Flutter</b>", s['td']),
-            Paragraph("<b>lib/core/</b><br/>(config, models, theme, utils, widgets)", s['td_code']),
-            Paragraph("Configuration générale de l'API (ApiConfig), modèles de données immuables, thème global Material 3, utilitaire géodésique Haversine et composants réutilisables.", s['td'])
-        ],
-        [
-            Paragraph("<b>Frontend Flutter</b>", s['td']),
-            Paragraph("<b>lib/features_colle/</b><br/>(auth, catalogue, details, reviews)", s['td_code']),
-            Paragraph("Gestion de session utilisateur/guide, catalogue des sites immersifs, calcul de proximité en direct, fiches descriptives détaillées et avis vérifiés.", s['td'])
-        ],
-        [
-            Paragraph("<b>Frontend Flutter</b>", s['td']),
-            Paragraph("<b>lib/features_thiamba/</b><br/>(reservation, payment, ticketing, guide)", s['td_code']),
-            Paragraph("Moteur de réservation réactif FormState, simulation de paiement mobile Wave/OM, affichage sécurisé du billet QR Code et dashboard officiel du guide.", s['td'])
-        ],
-        [
-            Paragraph("<b>Backend Spring Boot</b>", s['td']),
-            Paragraph("<b>com.casamance.tourisme</b><br/>(controllers, services, entities, repositories, dto, exceptions)", s['td_code']),
-            Paragraph("Architecture en couches découplées : contrôleurs REST sécurisés, logique métier transactionnelle, entités JPA avec contraintes d'intégrité, interfaces de persistance et gestion centralisée des exceptions.", s['td'])
-        ],
-    ]
-    t_pkg = Table(pkg_table_data, colWidths=[32*mm, 52*mm, 86*mm])
-    t_pkg.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_pkg)
-    story.append(Spacer(1, 8))
-
-    story.append(Paragraph("3.4 Sécurisation du déploiement cloud (Render, Nginx SNI, Aiven SSL)", s['h2']))
-    story.append(Paragraph(
-        "En production cloud, le déploiement a exigé une configuration réseau industrielle. "
-        "Les requêtes clients HTTPS arrivent sur l'infrastructure Render, où un reverse-proxy Nginx Alpine assure la terminaison TLS 1.3 avec activation explicite de la directive "
-        "<code>proxy_ssl_server_name on</code> (SNI), indispensable pour résoudre l'adresse virtuelle du conteneur Spring Boot 3 sans rupture de certificat. "
-        "Le conteneur Spring Boot (empaqueté en image légère JRE 21 Alpine) établit une liaison JDBC sécurisée sur le port chiffré 11504 vers le cluster MySQL Aiven.",
-        s['body']
-    ))
-    story.append(Spacer(1, 6))
-
-    story.append(Paragraph("3.5 Diagramme de classes métier orienté objet", s['h2']))
-    story.append(Paragraph(
-        "Le modèle de domaine conceptuel capture les cinq entités fondamentales du système et leurs associations :",
-        s['body']
-    ))
-
-    # Figure 3.4 : Classes
-    cls_path = 'assets/illustrations/uml_class_diagram.png'
-    if os.path.exists(cls_path):
-        story.append(RLImage(cls_path, width=158*mm, height=110*mm))
-        story.append(Paragraph("Figure 3.4 : Diagramme de Classes Métier Orienté Objet (Modèle de Domaine)", s['caption']))
-        story.append(Spacer(1, 4))
-
-    story.append(Paragraph(
-        "<b>Analyse du Modèle de Classes :</b> L'entité <code>SitePatrimonial</code> encapsule ses coordonnées géodésiques et son tarif unitaire. "
-        "Une <code>Reservation</code> relie un <code>Utilisateur</code> à un site pour une date, un effectif et un montant total calculé. "
-        "Elle intègre un code unique cryptographique et gère les énumérations <code>StatutReservation</code> (EN_ATTENTE, CONFIRMEE, UTILISEE, ANNULEE) "
-        "et <code>ModePaiement</code> (WAVE, ORANGE_MONEY, GUICHET_ESPECES).",
+        "En production, le projet s'appuie sur deux services Docker hébergés sur Render et une base de données managée sur Aiven. "
+        "Le service casamance-frontend exécute Nginx Alpine pour servir l'application Flutter Web et relayer les appels /api/ vers le backend avec l'option proxy_ssl_server_name on (SNI). "
+        "Le service casamance-backend exécute l'archive ms-patrimoine.jar dans une image JRE 21 Alpine sous un utilisateur non-root, et communique en JDBC sécurisé SSL avec MySQL 8 sur Aiven. "
+        "L'application Android interroge directement l'URL HTTPS du backend.",
         s['body']
     ))
     story.append(PageBreak())
 
-    story.append(Paragraph("3.6 Diagramme d'objets (instanciation concrète)", s['h2']))
+    story.append(Paragraph("3.5 Diagramme de classes métier", s['h2']))
+    story.append(fig_block(s, "assets/uml/fig3_4_classes.png", 162, 110, "Figure 3.4 : Diagramme de classes métier (entités JPA et références logiques)"))
     story.append(Paragraph(
-        "Pour valider l'exactitude des multiplicités et des types, un scénario d'instanciation à l'exécution a été modélisé : "
-        "la validation sur le terrain d'une visite à l'Île de Carabane. "
-        "Le système matérialise simultanément en mémoire l'instance <code>siteCarabane : SitePatrimonial</code> (id=1, nom='Île de Carabane', prix=5000 FCFA), "
-        "l'instance <code>touriste01 : Utilisateur</code> (nom='Moussa DIOP', telephone='+221771234567'), "
-        "l'instance <code>res042 : Reservation</code> (code='CAS-RES-2026-042', effectif=2, montantTotal=10000 FCFA, statut=UTILISEE) "
-        "et l'instance <code>guide01 : Utilisateur</code> (nom='Lamine FATY', role=GUIDE) ayant opéré le pointage d'accès.",
-        s['body']
-    ))
-    story.append(Spacer(1, 6))
-
-    story.append(Paragraph("3.7 Patrons de conception (Design Patterns) appliqués et justifiés", s['h2']))
-    story.append(Paragraph(
-        "L'ingénierie du code source s'appuie sur six patrons de conception majeurs issus des catalogues GoF et d'architecture d'entreprise :",
+        "Le schéma relationnel comprend cinq entités JPA : Patrimoine (sites touristiques et coordonnées GPS), ReservationMobile (réservations, montants, mode de paiement, statut et code unique), "
+        "AvisMobile (notes et commentaires), UtilisateurBdd et CompteMobile (comptes utilisateurs et guides avec hachage BCrypt). "
+        "Les liaisons entre Patrimoine, ReservationMobile et AvisMobile sont assurées par l'identifiant patrimoineId afin de garder une sérialisation JSON simple pour le cache hors ligne. "
+        "Le tarif d'entrée unitaire est actuellement porté par le modèle Flutter Patrimoine (ApiConfig) ; son intégration en colonne MySQL figure dans les perspectives.",
         s['body']
     ))
 
-    pat_table_data = [
-        [Paragraph("Patron de Conception", s['th']), Paragraph("Famille / Catégorie", s['th']), Paragraph("Application Concrète dans le Projet et Justification de Génie Logiciel", s['th'])],
-        [
-            Paragraph("<b>Singleton</b>", s['td']),
-            Paragraph("Création (GoF)", s['td']),
-            Paragraph("Centralisation du client HTTP Dio/Http et de la configuration réseau Flutter (ApiConfig) dans une instance unique, évitant les fuites mémoire et la multiplication des sockets de connexion.", s['td'])
-        ],
-        [
-            Paragraph("<b>Factory Method</b>", s['td']),
-            Paragraph("Création (GoF)", s['td']),
-            Paragraph("Méthodes usines statiques <code>fromJson()</code> et <code>toJson()</code> sur les modèles Dart et DTOs Java, découplant l'instanciation typée de la désérialisation textuelle JSON.", s['td'])
-        ],
-        [
-            Paragraph("<b>Observer / Reactive State</b>", s['td']),
-            Paragraph("Comportement (GoF)", s['td']),
-            Paragraph("Surveillance réactive de l'état des formulaires de réservation (FormState) et propagation instantanée des notifications d'ajout aux favoris sur l'ensemble des vues de l'application.", s['td'])
-        ],
-        [
-            Paragraph("<b>Data Transfer Object (DTO)</b>", s['td']),
-            Paragraph("Architecture Entreprise", s['td']),
-            Paragraph("Objets de transfert (ReservationDto, ValidationDto) isolant hermétiquement les entités JPA internes des contrats d'interface exposés sur le web, protégeant le schéma relationnel contre la sur-exposition.", s['td'])
-        ],
-        [
-            Paragraph("<b>Repository</b>", s['td']),
-            Paragraph("Architecture Entreprise", s['td']),
-            Paragraph("Interfaces Spring Data JPA (ReservationRepository, SiteRepository) abstrayant totalement les opérations SQL derrière des méthodes orientées collections et requêtes dérivées.", s['td'])
-        ],
-        [
-            Paragraph("<b>Injection de Dépendances (IoC)</b>", s['td']),
-            Paragraph("Architecture Spring", s['td']),
-            Paragraph("Injection systématique par constructeur des services et des repositories dans les contrôleurs Spring Boot, garantissant un couplage faible et permettant l'injection de bouchons (mocks) lors des tests unitaires.", s['td'])
-        ],
-    ]
-    t_pat = Table(pat_table_data, colWidths=[38*mm, 32*mm, 100*mm])
-    t_pat.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2.5),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_pat)
+    story.append(Paragraph("3.6 Diagramme d'objets", s['h2']))
+    story.append(fig_block(s, "assets/uml/fig3_5_objets.png", 156, 68, "Figure 3.5 : Diagramme d'objets — Validation d'une visite à l'Île de Carabane"))
+    story.append(Paragraph(
+        "Cet exemple instancie le modèle pour une réservation de deux personnes à l'Île Historique de Carabane (id 4, tarif d'entrée 3 000 FCFA/personne) "
+        "accompagnée du guide Mamadou Lamine Diedhiou (10 000 FCFA), soit un montant total de 16 000 FCFA payé par Wave, après validation par le guide (statut EFFECTUEE).",
+        s['body']
+    ))
+    story.append(PageBreak())
+
+    story.append(Paragraph("3.7 Patrons de conception appliqués et justifiés", s['h2']))
+    story.append(Paragraph(
+        "Plusieurs patrons de conception classiques [4] structurent le code source pour améliorer sa lisibilité et sa testabilité.",
+        s['body']
+    ))
+    story.append(Paragraph("Tableau 7 : Patrons de conception appliqués dans le projet", s['t_title']))
+    story.append(make_table(s, ["Patron", "Catégorie", "Application réelle dans le projet"], PATTERN_ROWS, [34*mm, 28*mm, 108*mm]))
     story.append(PageBreak())
 
     # =========================================================================
-    # CHAPITRE 4 : IMPLÉMENTATION ET TESTS FONCTIONNELS
+    # CHAPITRE 4
     # =========================================================================
-    story.append(Paragraph("CHAPITRE 4 : IMPLÉMENTATION ET TESTS FONCTIONNELS", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Chapitre 4 : Implémentation et test fonctionnel", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
-    story.append(Paragraph("4.1 Outils et technologies d'ingénierie mobilisés", s['h2']))
+    story.append(Paragraph("4.1 Outils et technologies utilisés", s['h2']))
     story.append(Paragraph(
-        "L’environnement d’ingénierie a réuni des technologies conformes aux normes professionnelles de l'industrie logicielle : "
-        "SDK Flutter 3.22+ et Dart 3 avec l’EDI Visual Studio Code pour le frontend ; "
-        "Spring Boot 3.2.5 avec Java 21 OpenJDK LTS et Apache Maven sous IntelliJ IDEA pour le backend ; "
-        "SGBD relationnel MySQL 8 managé dans le cloud Aiven avec chiffrement SSL/TLS ; "
-        "moteurs Docker Engine et Nginx Alpine pour la conteneurisation ; "
-        "Postman pour les bancs d'essais d'API et Git/GitHub pour la gestion de versions collaborative.",
+        "Le frontend a été développé avec Flutter 3 et Dart 3 sous Visual Studio Code, en intégrant les bibliothèques http, shared_preferences, intl, qr_flutter, "
+        "flutter_map, latlong2, geolocator et google_fonts. Le backend repose sur Spring Boot 3.2.5, Java 21 OpenJDK, Maven, Spring Data JPA, Lombok, MapStruct et spring-security-crypto. "
+        "La base de données utilise MySQL 8 (localement puis sur Aiven Cloud). La conteneurisation s'appuie sur Docker Engine et Nginx Alpine, et le suivi de versions sur Git et GitHub.",
         s['body']
     ))
 
-    story.append(Paragraph("4.2 Galeries d'écrans réels de l'application (Mobile & Responsive Web)", s['h2']))
+    story.append(Paragraph("4.2 Développement de la solution et captures de l'application", s['h2']))
     story.append(Paragraph(
-        "Les figures ci-dessous illustrent le comportement effectif des parcours utilisateurs développés au sein de la solution :",
+        "L'application a été développée de façon modulaire afin de couvrir l'ensemble du parcours utilisateur, sur smartphone comme sur ordinateur. "
+        "Les figures 4.1 à 4.4 présentent des captures réelles réalisées directement sur la version déployée en ligne (casamance-frontend.onrender.com).",
         s['body']
     ))
 
-    # Planche 1 : Mobile Home & Site Details
-    ui_home = 'assets/illustrations/ui_home_mobile.png'
-    ui_details = 'assets/illustrations/ui_site_details.png'
-    if os.path.exists(ui_home) and os.path.exists(ui_details):
-        t_ui1 = Table([
-            [RLImage(ui_home, width=75*mm, height=135*mm), RLImage(ui_details, width=75*mm, height=135*mm)],
-            [Paragraph("Figure 4.1 : Catalogue mobile et calcul Haversine", s['caption']),
-             Paragraph("Figure 4.2 : Fiche détaillée du site patrimonial", s['caption'])]
+    # Captures 4.1 : Accueil + Catalogue mobile
+    if os.path.exists("assets/screenshots_real/01_accueil_mobile.png") and os.path.exists("assets/screenshots_real/02_catalogue_mobile.png"):
+        t_cap1 = Table([
+            [RLImage("assets/screenshots_real/01_accueil_mobile.png", width=66*mm, height=142*mm),
+             RLImage("assets/screenshots_real/02_catalogue_mobile.png", width=66*mm, height=142*mm)]
         ], colWidths=[85*mm, 85*mm])
-        t_ui1.setStyle(TableStyle([
-            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-            ('VALIGN', (0,0), (-1,-1), 'TOP'),
-            ('TOPPADDING', (0,0), (-1,-1), 1),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        t_cap1.setStyle(TableStyle([('ALIGN', (0, 0), (-1, -1), 'CENTER')]))
+        story.append(KeepTogether([
+            t_cap1,
+            Paragraph("Figure 4.1 : Captures mobiles — Écran d'accueil (à gauche) et catalogue filtrable des sites (à droite)", s['caption']),
         ]))
-        story.append(t_ui1)
-
     story.append(PageBreak())
 
-    # Planche 2 : Mobile Booking Form & QR Ticket
-    ui_book = 'assets/illustrations/ui_booking_form.png'
-    ui_ticket = 'assets/illustrations/ui_qr_ticket.png'
-    if os.path.exists(ui_book) and os.path.exists(ui_ticket):
-        t_ui2 = Table([
-            [RLImage(ui_book, width=75*mm, height=135*mm), RLImage(ui_ticket, width=75*mm, height=135*mm)],
-            [Paragraph("Figure 4.3 : Formulaire réactif FormState et paiement", s['caption']),
-             Paragraph("Figure 4.4 : Billetterie avec QR Code infalsifiable", s['caption'])]
+    # Captures 4.2 : Fiche détail + Formulaire réservation
+    if os.path.exists("assets/screenshots_real/03_detail_site_mobile.png") and os.path.exists("assets/screenshots_real/04_formulaire_reservation.png"):
+        t_cap2 = Table([
+            [RLImage("assets/screenshots_real/03_detail_site_mobile.png", width=66*mm, height=142*mm),
+             RLImage("assets/screenshots_real/04_formulaire_reservation.png", width=66*mm, height=142*mm)]
         ], colWidths=[85*mm, 85*mm])
-        t_ui2.setStyle(TableStyle([
-            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-            ('VALIGN', (0,0), (-1,-1), 'TOP'),
-            ('TOPPADDING', (0,0), (-1,-1), 1),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        t_cap2.setStyle(TableStyle([('ALIGN', (0, 0), (-1, -1), 'CENTER')]))
+        story.append(KeepTogether([
+            t_cap2,
+            Paragraph("Figure 4.2 : Captures mobiles — Fiche détaillée d'un site (à gauche) et formulaire de réservation FormState (à droite)", s['caption']),
         ]))
-        story.append(t_ui2)
-
     story.append(PageBreak())
 
-    # Planche 3 : Guide Dashboard & Web Desktop
-    ui_guide = 'assets/illustrations/ui_guide_dashboard.png'
-    ui_web = 'assets/illustrations/ui_desktop_responsive.png'
-    if os.path.exists(ui_guide):
-        t_guide = Table([
-            [
-                RLImage(ui_guide, width=75*mm, height=135*mm),
-                Paragraph(
-                    "<b>Description de l'Espace Guide officiel :</b><br/><br/>"
-                    "L'interface guide a été spécifiquement conçue pour répondre aux contraintes des agents d'accueil sur les sites patrimoniaux :<br/><br/>"
-                    "• <b>Authentification sécurisée par PIN (2026) :</b> Déverrouille instantanément la session d'audit sans alourdir le parcours sur le terrain.<br/><br/>"
-                    "• <b>Module de validation double-canal :</b> Permet au guide de scanner le QR Code directement via l'objectif caméra ou de taper manuellement la référence alphanumérique (CAS-RES-XXXX).<br/><br/>"
-                    "• <b>Contrôle anti-rejeu en temps réel :</b> Tout billet scanné une seconde fois déclenche un retour sonore et une alerte rouge bloquante (rejet HTTP 409 Conflict).<br/><br/>"
-                    "• <b>Audit de caisse journalier :</b> Comptabilisation automatique des effectifs validés et des encaissements perçus en espèces au guichet.",
-                    s['body']
-                )
-            ],
-            [Paragraph("Figure 4.5 : Espace Guide officiel et validation anti-rejeu", s['caption']), Paragraph("", s['caption'])]
-        ], colWidths=[80*mm, 90*mm])
-        t_guide.setStyle(TableStyle([
-            ('ALIGN', (0,0), (0,0), 'CENTER'),
-            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+    # Captures 4.3 (Espace Guide) + 4.4 (Desktop)
+    if os.path.exists("assets/screenshots_real/05_espace_guide.png"):
+        t_g = Table([
+            [RLImage("assets/screenshots_real/05_espace_guide.png", width=56*mm, height=120*mm),
+             Paragraph(
+                 "<b>Espace guide opérationnel :</b> accessible depuis l'onglet Réservations après saisie du code PIN de démonstration (2026), "
+                 "ce tableau de bord affiche le nombre total de visites, les visites à venir, les visites effectuées ainsi que la traçabilité de la caisse espèces. "
+                 "Le bouton « Contrôler &amp; Valider un Billet QR » ouvre la saisie de référence (ex. ZIG-32005) qui déclenche la validation avec contrôle anti-rejeu côté serveur.",
+                 s['body']
+             )]
+        ], colWidths=[66*mm, 104*mm])
+        t_g.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (0, 0), 'CENTER')]))
+        story.append(KeepTogether([
+            t_g,
+            Paragraph("Figure 4.3 : Capture mobile — Espace guide, validation de billet et suivi de caisse", s['caption']),
         ]))
-        story.append(t_guide)
-        story.append(Spacer(1, 6))
 
-    if os.path.exists(ui_web):
-        story.append(RLImage(ui_web, width=155*mm, height=72*mm))
-        story.append(Paragraph("Figure 4.6 : Interface Web Responsive — Affichage panoramique sur grand écran (Desktop 1440px)", s['caption']))
-
+    if os.path.exists("assets/screenshots_real/06_accueil_desktop.png"):
+        story.append(fig_block(s, "assets/screenshots_real/06_accueil_desktop.png", 156, 97,
+                               "Figure 4.4 : Capture desktop — Adaptation responsive de l'interface Flutter Web (1280×800)"))
     story.append(PageBreak())
 
     # =========================================================================
-    # 4.3 DESCRIPTION DES ALGORITHMES CLÉS
+    # 4.3 ALGORITHMES CLÉS
     # =========================================================================
-    story.append(Paragraph("4.3 Description approfondie des algorithmes clés", s['h2']))
+    story.append(Paragraph("4.3 Description des algorithmes clés", s['h2']))
     story.append(Paragraph(
-        "<b>1. Calcul géodésique de distance par la formule de Haversine :</b><br/>"
-        "Afin de trier en temps réel les circuits patrimoniaux selon leur proximité exacte autour du visiteur "
-        "sur une sphère terrestre de rayon moyen R = 6 371 km, le système implémente l'algorithme de Haversine "
-        "à partir des coordonnées GPS (latitude et longitude en radians) :",
+        "<b>1. Calcul géodésique de Haversine.</b> Implémenté dans LocationService.calculerDistanceKm() (lib/features_colle/map/location_service.dart), "
+        "cet algorithme calcule la distance orthodromique en kilomètres entre deux coordonnées GPS sur une sphère terrestre de rayon moyen R = 6 371 km [7]. "
+        "Il sert à afficher la distance depuis Ziguinchor sur les fiches détaillées, à trier les sites sur la carte interactive et à servir de repli lorsque le service d'itinéraire routier OSRM est injoignable.",
         s['body']
     ))
-
-    haversine_box = Table([[
-        Paragraph(
-            "<b>Algorithme : Calcul de distance géodésique de Haversine</b><br/>"
-            "<b>Entrées :</b> lat1, lon1 (utilisateur) ; lat2, lon2 (site patrimonial) en degrés décimaux ; R = 6371.0 km<br/>"
-            "<b>1.</b> Convertir les écarts en radians : dLat = rad(lat2 - lat1) et dLon = rad(lon2 - lon1)<br/>"
-            "<b>2.</b> Calcul de la corde orthodromique : a = sin²(dLat / 2) + cos(rad(lat1)) * cos(rad(lat2)) * sin²(dLon / 2)<br/>"
-            "<b>3.</b> Calcul de l'angle central : c = 2 * atan2(sqrt(a), sqrt(1 - a))<br/>"
-            "<b>4.</b> Distance finale : D = R * c<br/>"
-            "<b>Complexité algorithmique :</b> Temporelle O(1), Spatiale O(1). Exécution en moins de 0.05 ms par site sous Dart.",
-            s['code_block']
-        )
-    ]], colWidths=[170*mm])
-    haversine_box.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), COLOR_BG_LIGHT),
-        ('BOX', (0,0), (-1,-1), 1, COLOR_PRIMARY),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('LEFTPADDING', (0,0), (-1,-1), 6),
-        ('RIGHTPADDING', (0,0), (-1,-1), 6),
-    ]))
-    story.append(haversine_box)
+    story.append(code_box(s,
+        "Entrées : lat1, lon1 (origine) ; lat2, lon2 (site) en degrés ; R = 6371.0 km\n"
+        "1. dLat = rad(lat2 - lat1) ; dLon = rad(lon2 - lon1)\n"
+        "2. a = sin²(dLat / 2) + cos(rad(lat1)) * cos(rad(lat2)) * sin²(dLon / 2)\n"
+        "3. c = 2 * atan2(sqrt(a), sqrt(1 - a))\n"
+        "4. Retourner arrondi(R * c, 2 décimales)   // Complexité : O(1)"
+    ))
     story.append(Spacer(1, 6))
 
     story.append(Paragraph(
-        "<b>2. Encodage cryptographique du QR Code et contrôle transactionnel anti-rejeu :</b><br/>"
-        "Lors de la création d'une réservation confirmée, le serveur Spring Boot génère une référence unique "
-        "suivant le formalisme <code>CAS-RES-{AAAA}-{HASH}</code>. Cette clé est encapsulée dans le payload du QR Code. "
-        "Lors du passage au poste de contrôle, le serveur exécute une transaction atomique avec verrouillage :",
+        "<b>2. Billet QR Code et contrôle anti-rejeu.</b> À la création de la réservation, l'application génère une référence au format ZIG-xxxxx "
+        "(contrainte unique en base MySQL) et affiche un QR Code via QrImageView(data: reservation.codeReservation). "
+        "Lorsque le guide valide ce code sur PUT /api/reservations/{code}/statut avec le statut EFFECTUEE, le backend vérifie l'état actuel en base : "
+        "si le billet est introuvable, une erreur 404 est retournée ; s'il est déjà au statut EFFECTUEE, une exception ReservationAlreadyUsedException renvoie HTTP 409 Conflict ; "
+        "s'il est annulé, une erreur 400 est renvoyée ; dans le cas valide, son statut passe à EFFECTUEE.",
         s['body']
     ))
 
-    antireplay_box = Table([[
-        Paragraph(
-            "<b>Algorithme : Validation transactionnelle et contrôle anti-rejeu</b><br/>"
-            "<b>Entrée :</b> codeReservation (transmis par scan QR ou saisie guide)<br/>"
-            "<b>1.</b> Recherche en base : res = reservationRepository.findByCode(codeReservation)<br/>"
-            "<b>2. Si</b> res est absent : <b>Lever</b> ResourceNotFoundException (Code HTTP 404)<br/>"
-            "<b>3. Si</b> res.getStatut() == StatutReservation.UTILISEE :<br/>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>Lever</b> ReservationAlreadyUsedException('Billet déjà validé - Rejet anti-rejeu') [Code HTTP 409]<br/>"
-            "<b>4. Si</b> res.getStatut() == StatutReservation.CONFIRMEE ou EN_ATTENTE (avec encaissement) :<br/>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;res.setStatut(StatutReservation.UTILISEE)<br/>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;res.setDateValidation(LocalDateTime.now())<br/>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reservationRepository.save(res)<br/>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>Retourner</b> ValidationDto(status='SUCCESS', visiteur=res.getNom(), effectif=res.getNbPersonnes()) [HTTP 200]",
-            s['code_block']
-        )
-    ]], colWidths=[170*mm])
-    antireplay_box.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), COLOR_BG_LIGHT),
-        ('BOX', (0,0), (-1,-1), 1, COLOR_PRIMARY),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('LEFTPADDING', (0,0), (-1,-1), 6),
-        ('RIGHTPADDING', (0,0), (-1,-1), 6),
-    ]))
-    story.append(antireplay_box)
-    story.append(Spacer(1, 8))
-
-    story.append(Paragraph("4.4 Gestion des exceptions et résilience réseau", s['h2']))
+    story.append(Paragraph("4.4 Gestion des exceptions, sécurité et résilience réseau", s['h2']))
     story.append(Paragraph(
-        "Une attention particulière a été portée à la tolérance aux fautes réseau et logicielles :",
+        "Côté Flutter, chaque appel HTTP est encadré par un bloc try/catch et un délai maximal (.timeout() de 2 à 4 secondes). "
+        "En cas de coupure ou d'indisponibilité du serveur, les services basculent automatiquement sur les données locales mémorisées dans SharedPreferences "
+        "(favoris, réservations, session) et sur le jeu de données embarqué ApiConfig.sitesCasamance pour le catalogue.",
         s['body']
     ))
-    story.append(Paragraph("• <b>Côté client Flutter :</b> Tout appel réseau est encapsulé dans des blocs try/catch typés interceptant explicitement <code>SocketException</code> (perte de connectivité) et <code>TimeoutException</code> (délai dépassé). En cas d'échec, l'interface bascule de manière imperceptible sur les données mémorisées dans <i>SharedPreferences</i>.", s['bullet']))
-    story.append(Paragraph("• <b>Côté backend Spring Boot :</b> Un gestionnaire global annoté <code>@RestControllerAdvice</code> intercepte toutes les exceptions personnalisées (<i>ResourceNotFoundException</i>, <i>ReservationAlreadyUsedException</i>) ainsi que les violations de contraintes Jakarta (@Valid), traduisant chaque anomalie en un DTO JSON structuré avec code HTTP idoine sans fuite de trace mémoire.", s['bullet']))
+    story.append(Paragraph(
+        "Côté Spring Boot, un gestionnaire global annoté @RestControllerAdvice (GlobalExceptionHandler) intercepte les exceptions métier "
+        "ResourceNotFoundException (404), ReservationAlreadyUsedException (409) et BadRequestException (400) afin de renvoyer une réponse JSON structurée "
+        "(horodatage, statut, code d'erreur, message) sans exposer de pile d'exécution. "
+        "Sur le plan de la sécurité, les mots de passe des tables utilisateurs et comptes_mobile sont hachés avec BCrypt et exclus des réponses de /api/auth/login et /api/auth/users.",
+        s['body']
+    ))
+
+    story.append(Paragraph("4.5 Tests unitaires, d'intégration et fonctionnels", s['h2']))
+    story.append(Paragraph(
+        "L'ensemble des tests automatisés backend et frontend ainsi que l'analyse statique ont été exécutés sur la version finale du code source. "
+        "Le tableau 8 présente les résultats effectivement obtenus.",
+        s['body']
+    ))
+    story.append(Paragraph("Tableau 8 : Synthèse des tests automatisés et de l'analyse statique exécutés", s['t_title']))
+    story.append(make_table(s, ["Couche", "Suite / Commande", "Volume", "Périmètre vérifié", "Résultat"], TESTS_AUTO_ROWS, [28*mm, 34*mm, 17*mm, 67*mm, 24*mm]))
     story.append(Spacer(1, 6))
 
-    story.append(Paragraph("4.5 Stratégie de tests et grille de validation fonctionnelle", s['h2']))
-    story.append(Paragraph(
-        "La recette de la plateforme a combiné tests automatisés JUnit 5 / Flutter Test et une grille de dix tests fonctionnels de bout en bout :",
-        s['body']
-    ))
-
-    test_data = [
-        [Paragraph("Réf.", s['th']), Paragraph("Scénario Testé", s['th']), Paragraph("Procédure et Données de Test", s['th']), Paragraph("Résultat Attendu", s['th']), Paragraph("Statut", s['th'])],
-        [Paragraph("<b>T-01</b>", s['td_code']), Paragraph("Catalogue & Haversine", s['td']), Paragraph("Chargement catalogue avec position GPS Ziguinchor.", s['td']), Paragraph("Sites triés par proximité exacte avec distance en km.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-02</b>", s['td_code']), Paragraph("Filtrage catégoriel", s['td']), Paragraph("Sélection du filtre 'Historique' (Carabane).", s['td']), Paragraph("Mise à jour réactive immédiate sans rechargement.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-03</b>", s['td_code']), Paragraph("Mode Hors-Ligne", s['td']), Paragraph("Passage en mode avion et consultation des favoris.", s['td']), Paragraph("Données restituées fidèlement depuis SharedPreferences.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-04</b>", s['td_code']), Paragraph("Contrôle FormState", s['td']), Paragraph("Validation formulaire avec effectif vide ou 0.", s['td']), Paragraph("Blocage de l'émission et affichage des messages d'erreur.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-05</b>", s['td_code']), Paragraph("Paiement Wave/OM", s['td']), Paragraph("Simulation paiement mobile sur réservation 2 pers.", s['td']), Paragraph("Création en base avec statut immédiat CONFIRMEE.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-06</b>", s['td_code']), Paragraph("Paiement Guichet", s['td']), Paragraph("Sélection du règlement différé en espèces.", s['td']), Paragraph("Création avec statut EN_ATTENTE et calcul du dû.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-07</b>", s['td_code']), Paragraph("Billetterie QR Code", s['td']), Paragraph("Génération du billet sur écran TicketQRScreen.", s['td']), Paragraph("QR Code net, lisible et consultable hors-ligne.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-08</b>", s['td_code']), Paragraph("Validation Guide nominale", s['td']), Paragraph("Scan premier d'un billet valide dans l'Espace Guide.", s['td']), Paragraph("Passage au statut UTILISEE et incrément de la caisse.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-09</b>", s['td_code']), Paragraph("Contrôle anti-rejeu", s['td']), Paragraph("Tentative de second scan sur le même billet validé.", s['td']), Paragraph("Rejet HTTP 409 Conflict et alerte sonore/visuelle rouge.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-        [Paragraph("<b>T-10</b>", s['td_code']), Paragraph("Résilience coupure", s['td']), Paragraph("Arrêt momentané du serveur REST lors d'un appel.", s['td']), Paragraph("Capture TimeoutException sans crash applicatif.", s['td']), Paragraph("<font color='#16A34A'><b>Validé</b></font>", s['td_center'])],
-    ]
-    t_tests = Table(test_data, colWidths=[12*mm, 35*mm, 53*mm, 55*mm, 15*mm])
-    t_tests.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), COLOR_PRIMARY),
-        ('GRID', (0,0), (-1,-1), 0.5, COLOR_BORDER),
-        ('TOPPADDING', (0,0), (-1,-1), 2),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, COLOR_BG_LIGHT]),
-    ]))
-    story.append(t_tests)
+    story.append(Paragraph("Tableau 9 : Scénarios fonctionnels vérifiés sur l'application", s['t_title']))
+    story.append(make_table(s, ["Réf.", "Scénario", "Comportement attendu", "Constat"], TESTS_FONC_ROWS, [14*mm, 40*mm, 66*mm, 50*mm]))
     story.append(PageBreak())
 
     # =========================================================================
-    # CONCLUSION GÉNÉRALE & PERSPECTIVES
+    # CONCLUSION GÉNÉRALE
     # =========================================================================
-    story.append(Paragraph("CONCLUSION GÉNÉRALE & PERSPECTIVES", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Conclusion générale", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
-    story.append(Paragraph("1. Bilan du projet opérationnel", s['h2']))
+    story.append(Paragraph("1. Bilan", s['h2']))
     story.append(Paragraph(
-        "Ce projet opérationnel d'ingénierie logicielle a permis de concevoir, d’implémenter et de déployer avec succès dans un environnement cloud fonctionnel "
-        "une plateforme multiplateforme complète (Mobile Android et Responsive Web) dédiée à la valorisation touristique et culturelle de la Casamance. "
-        "Au-delà de la livraison d’une solution concrète — intégrant le calcul de proximité par Haversine, la résilience hors-ligne (Offline-First), "
-        "la billetterie numérique par QR Code sécurisé et l’espace guide officiel — ce travail a constitué une mise en œuvre intégrale "
-        "des compétences du Génie Logiciel : pilotage Agile Scrum, modélisation formelle UML 2.5, architecture 3-tiers découplée, "
-        "patrons de conception GoF, typage rigoureux Dart/Java, conteneurisation Docker et validation par tests automatisés.",
+        "Ce projet opérationnel nous a permis de concevoir, d'implémenter et de déployer en ligne une plateforme mobile et Web dédiée à la découverte "
+        "et à la réservation de visites touristiques en Casamance. Les objectifs fixés en introduction ont été atteints : architecture 3-tiers découplée, "
+        "interface Flutter responsive, calcul de distance par Haversine, mode hors ligne via SharedPreferences, billetterie QR Code, espace guide avec contrôle anti-rejeu serveur (HTTP 409) "
+        "et validation par 21 tests automatisés (10 tests JUnit/Mockito et 11 tests Flutter) ainsi qu'une analyse statique sans erreur.",
         s['body']
     ))
 
-    story.append(Paragraph("2. Difficultés techniques rencontrées et solutions apportées", s['h2']))
+    story.append(Paragraph("2. Difficultés rencontrées", s['h2']))
     story.append(Paragraph(
-        "La réalisation du projet a été jalonnée de plusieurs défis techniques stimulants que nous avons résolus avec rigueur :",
+        "Trois difficultés principales ont marqué la réalisation. Premièrement, la synchronisation entre le cache local SharedPreferences et MySQL en cas de coupure réseau "
+        "a demandé une gestion soignée des timeouts et des fusions locales. Deuxièmement, l'adaptation d'une même base Flutter entre smartphone et écran de bureau a nécessité plusieurs ajustements de mise en page. "
+        "Troisièmement, le déploiement sur Render couplé à Aiven MySQL a exigé un réglage précis du proxy Nginx (directive proxy_ssl_server_name on) et de la chaîne JDBC SSL.",
         s['body']
     ))
-    story.append(Paragraph("• <b>Synchronisation du cache Offline :</b> La gestion de la cohérence entre les données persistantes locales dans <i>SharedPreferences</i> et la base relationnelle distante MySQL lors des transitions de connectivité intermittentes a nécessité la mise en œuvre d'un verrou logique et de statuts déterministes.", s['bullet']))
-    story.append(Paragraph("• <b>Adaptation responsive unifiée :</b> L'ajustement dynamique de l'interface Flutter entre smartphones à écran étroit et navigateurs Web grand écran (Desktop 1440px) a exigé l'usage de layouts flexibles et de points de rupture adaptatifs (<i>MediaQuery</i>).", s['bullet']))
-    story.append(Paragraph("• <b>Déploiement Cloud et négociation TLS/SNI :</b> La communication entre le reverse-proxy Nginx sur Render et le backend Spring Boot a initialement rencontré des rejets de certificats, résolus avec succès par l'activation de la directive <code>proxy_ssl_server_name on</code> et le paramétrage sécurisé du pool de connexions SSL vers Aiven.", s['bullet']))
 
-    story.append(Paragraph("3. Perspectives d'évolution", s['h2']))
+    story.append(Paragraph("3. Limites de la solution actuelle", s['h2']))
     story.append(Paragraph(
-        "À l'issue de cette phase académique, plusieurs axes prometteurs permettront d'étendre la solution vers une échelle commerciale :",
+        "Par souci de rigueur, plusieurs limites de cette version académique doivent être soulignées : "
+        "(1) les paiements Wave et Orange Money sont simulés sans appel aux API marchandes ; "
+        "(2) l'accès à l'espace guide repose sur un code PIN local (2026) et non sur une authentification JWT par rôle ; "
+        "(3) le guide saisit la référence du billet au clavier, aucun module de lecture caméra QR n'étant encore intégré ; "
+        "(4) les tarifs d'entrée sont définis dans le client Flutter plutôt que dans la table patrimoines, et trois contrôleurs secondaires appellent directement leurs repositories sans couche service intermédiaire ; "
+        "(5) l'hébergement gratuit Render induit un temps de réveil à froid après inactivité.",
         s['body']
     ))
-    story.append(Paragraph("• <b>Intégration des API marchandes officielles :</b> Remplacer la simulation de paiement par le branchement direct des webhooks marchands Wave et Orange Money avec signatures cryptographiques HMAC.", s['bullet']))
-    story.append(Paragraph("• <b>Audioguide patrimonial multilingue :</b> Intégrer un lecteur audio géolocalisé proposant les récits historiques en langues locales (Diola, Mandingue, Wolof) ainsi qu'en Français et Anglais pour les touristes étrangers.", s['bullet']))
-    story.append(Paragraph("• <b>Moteur de recommandation personnalisé par IA :</b> Analyser les préférences des visiteurs pour suggérer des circuits touristiques sur-mesure combinant écotourisme, gastronomie et artisanat casamançais.", s['bullet']))
+
+    story.append(Paragraph("4. Perspectives", s['h2']))
+    story.append(Paragraph(
+        "À court terme, la plateforme pourra être complétée par l'authentification JWT avec contrôle d'accès par rôle, l'intégration d'un scanner caméra (mobile_scanner) dans l'espace guide, "
+        "le stockage des tarifs en base MySQL et le branchement des API marchandes réelles Wave et Orange Money avec webhooks. "
+        "À moyen terme, un audioguide multilingue (diola, wolof, français, anglais) et une interface d'administration Web enrichiront l'outil pour les acteurs locaux du tourisme.",
+        s['body']
+    ))
     story.append(PageBreak())
 
     # =========================================================================
     # BIBLIOGRAPHIE ET ANNEXES
     # =========================================================================
-    story.append(Paragraph("BIBLIOGRAPHIE ET ANNEXES TECHNIQUES", s['h1']))
-    story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8))
+    story.append(Paragraph("Bibliographie et annexes", s['h1']))
+    story.append(HRFlowable(width="100%", thickness=1.2, color=C_GREEN, spaceAfter=8))
 
-    story.append(Paragraph("Bibliographie et Références Normatives", s['h2']))
-    story.append(Paragraph("1. <b>Sommerville, I.</b> (2016). <i>Software Engineering</i> (10th ed.). Pearson Education.", s['body']))
-    story.append(Paragraph("2. <b>Pressman, R. S., & Maxim, B. R.</b> (2020). <i>Software Engineering: A Practitioner’s Approach</i> (9th ed.). McGraw-Hill.", s['body']))
-    story.append(Paragraph("3. <b>Martin, R. C.</b> (2008). <i>Clean Code: A Handbook of Agile Software Craftsmanship</i>. Prentice Hall.", s['body']))
-    story.append(Paragraph("4. <b>Gamma, E., Helm, R., Johnson, R., & Vlissides, J.</b> (1994). <i>Design Patterns: Elements of Reusable Object-Oriented Software</i>. Addison-Wesley.", s['body']))
-    story.append(Paragraph("5. <b>Norme ISO/IEC 25010</b> : <i>Systèmes et génie du logiciel — Exigences de qualité et évaluation des systèmes et du logiciel (SQuaRE)</i>.", s['body']))
-    story.append(Paragraph("6. <b>Norme ISO/IEC/IEEE 29119</b> : <i>Ingénierie du logiciel et des systèmes — Essais du logiciel</i>.", s['body']))
-    story.append(Paragraph("7. <b>Documentation officielle Flutter & Dart</b> : https://docs.flutter.dev (Consultée en 2026).", s['body']))
-    story.append(Paragraph("8. <b>Documentation officielle Spring Boot 3</b> : https://spring.io/projects/spring-boot (Consultée en 2026).", s['body']))
-    story.append(Paragraph("9. <b>Documentation officielle MySQL 8 & Aiven Cloud</b> : https://dev.mysql.com & https://aiven.io/docs.", s['body']))
+    story.append(Paragraph("Bibliographie", s['h2']))
+    biblio = [
+        "[1] Sommerville, I. (2016). <i>Software Engineering</i> (10e éd.). Pearson Education.",
+        "[2] Pressman, R. S., &amp; Maxim, B. R. (2020). <i>Software Engineering: A Practitioner's Approach</i> (9e éd.). McGraw-Hill.",
+        "[3] Martin, R. C. (2008). <i>Clean Code: A Handbook of Agile Software Craftsmanship</i>. Prentice Hall.",
+        "[4] Gamma, E., Helm, R., Johnson, R., &amp; Vlissides, J. (1994). <i>Design Patterns: Elements of Reusable Object-Oriented Software</i>. Addison-Wesley.",
+        "[5] Schwaber, K., &amp; Sutherland, J. (2020). <i>The Scrum Guide</i>. https://scrumguides.org",
+        "[6] ISO/IEC. (2011). <i>ISO/IEC 25010:2011 — Systems and software Quality Requirements and Evaluation (SQuaRE)</i>.",
+        "[7] Sinnott, R. W. (1984). Virtues of the Haversine. <i>Sky and Telescope</i>, 68(2), 159.",
+        "[8] Google. <i>Flutter &amp; Dart Documentation</i>. https://docs.flutter.dev (consulté en novembre 2026).",
+        "[9] VMware / Broadcom. <i>Spring Boot 3 Reference Documentation</i>. https://docs.spring.io/spring-boot/ (consulté en novembre 2026).",
+        "[10] Oracle. <i>MySQL 8.0 Reference Manual</i>. https://dev.mysql.com/doc/ (consulté en novembre 2026).",
+    ]
+    for b in biblio:
+        story.append(Paragraph(b, ParagraphStyle('Bib', parent=s['body'], fontSize=9.5, leading=13, spaceAfter=3)))
+
     story.append(Spacer(1, 6))
-
-    story.append(Paragraph("Annexe A : Synthèse du déploiement continu Cloud (Render & Aiven)", s['h2']))
+    story.append(Paragraph("Annexe A : Synthèse du déploiement Cloud (Render et Aiven)", s['h2']))
     story.append(Paragraph(
-        "L'API REST Spring Boot 3 est empaquetée via un <code>Dockerfile</code> multi-étapes optimisé : une première étape sous JDK 21 OpenJDK compile le projet avec Maven, "
-        "puis extrait l'artefact JAR exécutable dans une image minimale JRE 21 Alpine ne pesant que 180 Mo. "
-        "Toutes les variables sensibles (identifiants Aiven, mot de passe MySQL, certificats SSL, clés secrètes) sont injectées dynamiquement via le tableau de bord Render "
-        "sans jamais figurer en clair dans le dépôt Git public, garantissant la conformité avec le principe <i>The Twelve-Factor App</i>.",
+        "Le backend ms-patrimoine est compilé via un Dockerfile multi-étapes (image Maven/JDK 21 Alpine puis exécution sous JRE 21 Alpine avec utilisateur non-root appuser). "
+        "Les paramètres sensibles (URL JDBC SSL Aiven, identifiant et mot de passe MySQL) sont fournis par variables d'environnement sur Render. "
+        "Le frontend Flutter Web est servi par un second conteneur Docker basé sur Nginx Alpine configuré pour le routage SPA et le proxy /api/ avec SNI activé.",
         s['body']
     ))
-    story.append(Spacer(1, 6))
 
-    story.append(Paragraph("Annexe B : Extrait du contrôleur Java — Validation atomique anti-rejeu", s['h2']))
-    code_snippet = (
-        "@PostMapping(\"/api/guide/validate/{code}\")\n"
-        "public ResponseEntity<ValidationDto> validateTicket(@PathVariable String code) {\n"
-        "    Reservation res = reservationRepository.findByCode(code)\n"
-        "        .orElseThrow(() -> new ResourceNotFoundException(\"Billet introuvable : \" + code));\n"
-        "    \n"
-        "    // Contrôle d'accès et verrouillage anti-rejeu atomique\n"
-        "    if (res.getStatut() == StatutReservation.UTILISEE) {\n"
-        "        throw new ReservationAlreadyUsedException(\"Billet déjà validé le \" \n"
-        "            + res.getDateValidation() + \" (Rejet anti-rejeu)\");\n"
-        "    }\n"
-        "    \n"
-        "    res.setStatut(StatutReservation.UTILISEE);\n"
-        "    res.setDateValidation(LocalDateTime.now());\n"
-        "    reservationRepository.save(res);\n"
-        "    return ResponseEntity.ok(ValidationDto.from(res));\n"
-        "}"
-    )
-    t_code = Table([[Paragraph(code_snippet.replace('\n', '<br/>').replace(' ', '&nbsp;'), s['code_block'])]], colWidths=[170*mm])
-    t_code.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), COLOR_BG_LIGHT),
-        ('BOX', (0,0), (-1,-1), 1, COLOR_PRIMARY),
-        ('TOPPADDING', (0,0), (-1,-1), 4),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ('LEFTPADDING', (0,0), (-1,-1), 6),
-        ('RIGHTPADDING', (0,0), (-1,-1), 6),
-    ]))
-    story.append(t_code)
+    story.append(Paragraph("Annexe B : Extrait réel du contrôle anti-rejeu (ReservationMobileController.java)", s['h2']))
+    story.append(code_box(s,
+        '@PutMapping("/{code}/statut")\n'
+        'public ResponseEntity<ReservationMobile> updateStatut(\n'
+        '        @PathVariable("code") String code,\n'
+        '        @RequestBody Map<String, String> payload) {\n'
+        '    ReservationMobile res = reservationRepository.findByCodeReservation(code)\n'
+        '            .orElseThrow(() -> new ResourceNotFoundException("Billet introuvable : " + code));\n'
+        '    String nouveauStatut = payload.getOrDefault("statut", "").trim().toUpperCase();\n'
+        '    if (nouveauStatut.isEmpty() || !STATUTS_VALIDES.contains(nouveauStatut)) {\n'
+        '        throw new BadRequestException("Statut de réservation invalide : " + nouveauStatut);\n'
+        '    }\n'
+        '    if ("EFFECTUEE".equalsIgnoreCase(res.getStatut()) && "EFFECTUEE".equals(nouveauStatut)) {\n'
+        '        throw new ReservationAlreadyUsedException(\n'
+        '                "Ce billet a déjà été validé (contrôle anti-rejeu) : " + code);\n'
+        '    }\n'
+        '    res.setStatut(nouveauStatut);\n'
+        '    return ResponseEntity.ok(reservationRepository.save(res));\n'
+        '}'
+    ))
 
     return story
 
 
-def generate_exact_pdf(output_pdf_path):
+def generate_pdf(output_path):
     s = get_styles()
-
-    # Passe 1 : détection des numéros de pages exacts
-    doc_pass1 = SimpleDocTemplate(
-        "temp_pass1.pdf",
-        pagesize=A4,
-        leftMargin=20*mm, rightMargin=20*mm,
-        topMargin=20*mm, bottomMargin=20*mm,
-    )
-    story1 = create_pdf_story(s)
-    doc_pass1.build(story1, canvasmaker=AcademicNumberedCanvas)
+    doc1 = SimpleDocTemplate("temp_pass1.pdf", pagesize=A4, leftMargin=20*mm, rightMargin=20*mm, topMargin=20*mm, bottomMargin=22*mm)
+    doc1.build(create_pdf_story(s), canvasmaker=SoberAcademicCanvas)
 
     reader = pypdf.PdfReader("temp_pass1.pdf")
-    page_map = {}
     markers = {
-        'remerciements': 'REMERCIEMENTS',
-        'resume': 'RÉSUMÉ TECHNIQUE',
-        'glossaire': 'GLOSSAIRE ET LISTE DES SIGLES',
-        'sommaire': 'SOMMAIRE GÉNÉRAL',
-        'intro': 'INTRODUCTION GÉNÉRALE',
-        'chap1': 'CHAPITRE 1 : GESTION DE PROJET',
+        'remerciements': 'Remerciements',
+        'resume': 'Résumé technique',
+        'glossaire': 'Glossaire et sigles',
+        'intro': '1. Contexte du projet',
+        'chap1': 'Chapitre 1 : Gestion de projet',
         'sec12': '1.2 Méthodologie Agile Scrum',
         'sec13': '1.3 Qualité exigée',
         'sec14': '1.4 Justification des choix',
         'sec15': '1.5 Répartition des rôles',
-        'fig11': 'Figure 1.1',
-        'chap2': 'CHAPITRE 2 : SPÉCIFICATION ET ANALYSE',
+        'chap2': 'Chapitre 2 : Spécification et analyse',
         'sec22': '2.2 Acteurs, User Stories',
         'sec23': '2.3 Spécification des besoins fonctionnels',
         'sec24': '2.4 Spécification des besoins non fonctionnels',
         'sec25': '2.5 Modélisation UML des besoins',
-        'fig21': 'Figure 2.1',
-        'fig22': 'Figure 2.2',
-        'fig23': 'Figure 2.3',
-        'fig24': 'Figure 2.4',
-        'fig25': 'Figure 2.5',
-        'chap3': 'CHAPITRE 3 : CONCEPTION DU SYSTÈME',
-        'fig31': 'Figure 3.1',
+        'f21': 'Figure 2.1 :',
+        'f22': 'Figure 2.2 :',
+        'f23': 'Figure 2.3 :',
+        'f24': 'Figure 2.4 :',
+        'f25': 'Figure 2.5 :',
+        'chap3': 'Chapitre 3 : Conception du système',
         'sec32': '3.2 Diagramme de composants',
-        'fig32': 'Figure 3.2',
+        'f31': 'Figure 3.1 :',
         'sec33': '3.3 Diagramme de packages',
-        'sec34': '3.4 Sécurisation du déploiement',
+        'f32': 'Figure 3.2 :',
+        'sec34': '3.4 Diagramme de déploiement',
+        'f33': 'Figure 3.3 :',
         'sec35': '3.5 Diagramme de classes',
-        'fig34': 'Figure 3.4',
+        'f34': 'Figure 3.4 :',
         'sec36': '3.6 Diagramme d\'objets',
+        'f35': 'Figure 3.5 :',
         'sec37': '3.7 Patrons de conception',
-        'chap4': 'CHAPITRE 4 : IMPLÉMENTATION ET TESTS',
-        'sec42': '4.2 Galeries d\'écrans',
-        'fig41': 'Figure 4.1',
-        'fig42': 'Figure 4.2',
-        'fig43': 'Figure 4.3',
-        'fig44': 'Figure 4.4',
-        'fig45': 'Figure 4.5',
-        'fig46': 'Figure 4.6',
-        'sec43': '4.3 Description approfondie',
+        'chap4': 'Chapitre 4 : Implémentation et test',
+        'sec42': '4.2 Développement de la solution',
+        'f41': 'Figure 4.1 :',
+        'f42': 'Figure 4.2 :',
+        'f43': 'Figure 4.3 :',
+        'f44': 'Figure 4.4 :',
+        'sec43': '4.3 Description des algorithmes',
         'sec44': '4.4 Gestion des exceptions',
-        'sec45': '4.5 Stratégie de tests',
-        'conclusion': 'CONCLUSION GÉNÉRALE',
-        'biblio': 'BIBLIOGRAPHIE ET ANNEXES',
+        'sec45': '4.5 Tests unitaires',
+        't9': 'Tableau 9 :',
+        'conclusion': 'Conclusion générale',
+        'biblio': 'Bibliographie et annexes',
     }
-
+    page_map = {}
+    prelim_keys = {'remerciements', 'resume', 'glossaire'}
+    # Les pages 0=garde, 1=remerciements, 2=resume, 3=glossaire, 4=sommaire, 5=listes figures/tableaux
     for idx, page in enumerate(reader.pages):
-        text = page.extract_text()
-        if idx < 6:
-            for key in ['remerciements', 'resume', 'glossaire', 'sommaire']:
-                if key not in page_map and markers[key] in text:
-                    page_map[key] = idx + 1
-        else:
-            for key, query in markers.items():
-                if key not in ['remerciements', 'resume', 'glossaire', 'sommaire']:
-                    if key not in page_map and query in text:
-                        page_map[key] = idx + 1
-
-    for k in markers:
-        if k not in page_map:
-            page_map[k] = 1
+        txt = page.extract_text() or ""
+        # Numéro affiché = idx (puisque page de garde non numérotée et page 2 = Page 1)
+        displayed_num = idx
+        if idx in (1, 2, 3):
+            for k in prelim_keys:
+                if k not in page_map and markers[k] in txt:
+                    page_map[k] = displayed_num
+        elif idx >= 6:
+            for k, q in markers.items():
+                if k not in prelim_keys and k not in page_map and q in txt:
+                    page_map[k] = displayed_num
 
     if os.path.exists("temp_pass1.pdf"):
         os.remove("temp_pass1.pdf")
 
-    # Passe 2 : construction définitive avec les bons numéros de pages
-    doc_final = SimpleDocTemplate(
-        output_pdf_path,
-        pagesize=A4,
-        leftMargin=20*mm, rightMargin=20*mm,
-        topMargin=20*mm, bottomMargin=20*mm,
-    )
-    final_story = create_pdf_story(s, page_map)
-    doc_final.build(final_story, canvasmaker=AcademicNumberedCanvas)
-    print(f"[OK] PDF mémoire complet généré ({len(pypdf.PdfReader(output_pdf_path).pages)} pages) : {output_pdf_path}")
+    doc2 = SimpleDocTemplate(output_path, pagesize=A4, leftMargin=20*mm, rightMargin=20*mm, topMargin=20*mm, bottomMargin=22*mm)
+    doc2.build(create_pdf_story(s, page_map), canvasmaker=SoberAcademicCanvas)
+    n_pages = len(pypdf.PdfReader(output_path).pages)
+    print(f"[OK] PDF final généré ({n_pages} pages, dont {n_pages-1} numérotées) : {output_path}")
 
 
-def generate_matching_docx(output_docx_path):
-    doc = docx.Document()
-    
-    # Marges 2 cm
-    for section in doc.sections:
-        section.top_margin = DocxInches(0.8)
-        section.bottom_margin = DocxInches(0.8)
-        section.left_margin = DocxInches(0.8)
-        section.right_margin = DocxInches(0.8)
+# =============================================================================
+# GÉNÉRATEUR WORD (.DOCX) ÉDITABLE — MÊME CHARTE NOIR ET VERT FONCÉ
+# =============================================================================
+def shade_cell(cell, hex_color):
+    shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{hex_color}"/>')
+    cell._tc.get_or_add_tcPr().append(shading)
 
-    # Style titre principal
-    p_univ = doc.add_paragraph()
-    p_univ.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_u = p_univ.add_run("UNIVERSITÉ ASSANE SECK DE ZIGUINCHOR\n")
-    r_u.font.bold = True
-    r_u.font.size = DocxPt(15)
-    r_u.font.color.rgb = DocxRGBColor(0x14, 0x5C, 0x42)
 
-    logo_path = 'assets/images/logo_uasz.jpeg'
-    if os.path.exists(logo_path):
-        p_logo = doc.add_paragraph()
-        p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_logo.add_run().add_picture(logo_path, width=DocxInches(1.2))
+def add_docx_h1(doc, text):
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = DPt(10)
+    p.paragraph_format.space_after = DPt(6)
+    p.paragraph_format.keep_with_next = True
+    r = p.add_run(text)
+    r.font.name = "Times New Roman"
+    r.font.size = DPt(15)
+    r.font.bold = True
+    r.font.color.rgb = DOCX_GREEN
+    # Filet inférieur vert discret
+    pPr = p._p.get_or_add_pPr()
+    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="8" w:space="4" w:color="145C42"/></w:pBdr>')
+    pPr.append(pBdr)
+    return p
 
-    p_sub = doc.add_paragraph()
-    p_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_sub.add_run("UFR DES SCIENCES ET TECHNOLOGIES\nDépartement Informatique\nLicence en Ingénierie Informatique (Génie Logiciel)\n").font.bold = True
 
-    p_doc = doc.add_paragraph()
-    p_doc.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_doc = p_doc.add_run("MÉMOIRE DE FIN DE CYCLE — PROJET OPÉRATIONNEL\n")
-    r_doc.font.bold = True
-    r_doc.font.size = DocxPt(13)
-    r_doc.font.color.rgb = DocxRGBColor(0xC8, 0x75, 0x4D)
+def add_docx_h2(doc, text):
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = DPt(9)
+    p.paragraph_format.space_after = DPt(3)
+    p.paragraph_format.keep_with_next = True
+    r = p.add_run(text)
+    r.font.name = "Times New Roman"
+    r.font.size = DPt(12)
+    r.font.bold = True
+    r.font.color.rgb = DOCX_GREEN
+    return p
 
-    p_theme = doc.add_paragraph()
-    p_theme.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_th = p_theme.add_run("« CONCEPTION ET IMPLÉMENTATION D’UNE APPLICATION MOBILE ET WEB DE DÉCOUVERTE ET DE RÉSERVATION DE VISITES TOURISTIQUES ET CULTURELLES EN CASAMANCE »\n")
-    r_th.font.bold = True
-    r_th.font.size = DocxPt(13.5)
-    r_th.font.color.rgb = DocxRGBColor(0x14, 0x5C, 0x42)
 
-    t_bin = doc.add_table(rows=1, cols=2)
-    t_bin.alignment = WD_TABLE_ALIGNMENT.CENTER
-    t_bin.rows[0].cells[0].paragraphs[0].add_run(
-        "Présenté et soutenu par :\n"
-        "• Collé SYLL (Matricule : 202300489)\n"
-        "• Ndeye Thiamba FAYE (Matricule : 202300488)"
-    ).font.bold = True
-    t_bin.rows[0].cells[1].paragraphs[0].add_run(
-        "Sous la direction de :\n"
-        "• M. Lamine FATY\n"
-        "Enseignant-Chercheur\n"
-        "Département Informatique, UASZ"
-    ).font.bold = True
+def add_docx_body(doc, text):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p.paragraph_format.space_after = DPt(5)
+    r = p.add_run(text)
+    r.font.name = "Times New Roman"
+    r.font.size = DPt(11)
+    r.font.color.rgb = DOCX_BLACK
+    return p
 
-    doc.add_paragraph("\nMembres du jury d'évaluation :").runs[0].font.bold = True
-    t_j = doc.add_table(rows=4, cols=4)
-    t_j.style = 'Table Grid'
-    headers = ["Prénom et nom", "Grade", "Qualité", "Structure"]
-    for i, h in enumerate(headers):
-        t_j.rows[0].cells[i].paragraphs[0].add_run(h).font.bold = True
-    
-    jury_content = [
-        ["Dr. ........................................", "Maître de Conférences", "Président du Jury", "UASZ"],
-        ["M. Lamine FATY", "Enseignant-Chercheur", "Encadrant / Rapporteur", "UASZ"],
-        ["Dr. ........................................", "Enseignant-Chercheur", "Examinateur", "UASZ"],
-    ]
-    for r_idx, row in enumerate(jury_content):
+
+def add_docx_table(doc, title, headers, rows):
+    pt = doc.add_paragraph()
+    pt.paragraph_format.space_before = DPt(6)
+    pt.paragraph_format.space_after = DPt(3)
+    pt.paragraph_format.keep_with_next = True
+    rt = pt.add_run(title)
+    rt.font.name = "Times New Roman"
+    rt.font.size = DPt(10)
+    rt.font.bold = True
+    rt.font.color.rgb = DOCX_GREEN
+
+    t = doc.add_table(rows=1 + len(rows), cols=len(headers))
+    t.style = 'Table Grid'
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for c_idx, h in enumerate(headers):
+        cell = t.rows[0].cells[c_idx]
+        shade_cell(cell, "145C42")
+        r = cell.paragraphs[0].add_run(h)
+        r.font.name = "Times New Roman"
+        r.font.size = DPt(9.5)
+        r.font.bold = True
+        r.font.color.rgb = DRGB(0xFF, 0xFF, 0xFF)
+
+    for r_idx, row in enumerate(rows):
         for c_idx, val in enumerate(row):
-            t_j.rows[r_idx+1].cells[c_idx].paragraphs[0].add_run(val)
+            cell = t.rows[r_idx + 1].cells[c_idx]
+            if r_idx % 2 == 1:
+                shade_cell(cell, "F4F8F6")
+            r = cell.paragraphs[0].add_run(str(val))
+            r.font.name = "Times New Roman"
+            r.font.size = DPt(9.5)
+            r.font.color.rgb = DOCX_BLACK
 
-    p_an = doc.add_paragraph("\nAnnée universitaire : 2025 - 2026")
-    p_an.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_an.runs[0].font.bold = True
 
+def add_docx_fig(doc, path, caption, width_in=5.8):
+    if not os.path.exists(path):
+        return
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = DPt(6)
+    p.paragraph_format.keep_with_next = True
+    p.add_run().add_picture(path, width=DInches(width_in))
+    pc = doc.add_paragraph()
+    pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pc.paragraph_format.space_after = DPt(8)
+    rc = pc.add_run(caption)
+    rc.font.name = "Times New Roman"
+    rc.font.size = DPt(9.5)
+    rc.font.italic = True
+    rc.font.color.rgb = DOCX_BLACK
+
+
+def generate_docx(output_path):
+    doc = docx.Document()
+    for sec in doc.sections:
+        sec.top_margin = DInches(0.8)
+        sec.bottom_margin = DInches(0.8)
+        sec.left_margin = DInches(0.8)
+        sec.right_margin = DInches(0.8)
+
+    # Page de garde
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = p.add_run("UNIVERSITÉ ASSANE SECK DE ZIGUINCHOR")
+    r.font.name = "Times New Roman"
+    r.font.size = DPt(16)
+    r.font.bold = True
+    r.font.color.rgb = DOCX_GREEN
+
+    if os.path.exists("assets/images/logo_uasz.jpeg"):
+        pl = doc.add_paragraph()
+        pl.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pl.add_run().add_picture("assets/images/logo_uasz.jpeg", width=DInches(1.1))
+
+    for line in [
+        "UFR DES SCIENCES ET TECHNOLOGIES",
+        "Département Informatique",
+        "Licence en Ingénierie Informatique (Génie Logiciel)",
+        "-----------------------------------------------------",
+        "Projet opérationnel",
+        "Projet : Conception et implémentation d'une application mobile et web de découverte et de réservation de visites touristiques et culturelles en Casamance",
+    ]:
+        pm = doc.add_paragraph()
+        pm.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        rm = pm.add_run(line)
+        rm.font.name = "Times New Roman"
+        rm.font.size = DPt(12)
+        rm.font.bold = True
+        rm.font.color.rgb = DOCX_BLACK
+
+    tb = doc.add_table(rows=1, cols=2)
+    tb.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tb.rows[0].cells[0].paragraphs[0].add_run("Présenté et soutenu par :\n- 202300489 Collé SYLL\n- 202300488 Ndeye Thiamba FAYE").font.name = "Times New Roman"
+    tb.rows[0].cells[1].paragraphs[0].add_run("Encadrant :\nM. Lamine FATY\nEnseignant-Chercheur, UASZ").font.name = "Times New Roman"
+
+    pa = doc.add_paragraph("\n\nAnnée universitaire : 2025-2026")
+    pa.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pa.runs[0].font.bold = True
+    pa.runs[0].font.name = "Times New Roman"
     doc.add_page_break()
 
     # Remerciements
-    doc.add_heading("REMERCIEMENTS", level=1)
-    doc.add_paragraph("Au terme de ce projet opérationnel de Licence en Ingénierie Informatique à l'Université Assane Seck de Ziguinchor (UASZ), nous rendons grâce à Dieu Tout-Puissant pour la santé, la force et la persévérance accordées.")
-    doc.add_paragraph("Nous adressons nos remerciements les plus chaleureux et notre profonde reconnaissance à nos familles respectives, en particulier à nos parents, pour leur amour, leurs sacrifices, leur soutien moral et financier indéfectible.")
-    doc.add_paragraph("Nous exprimons notre profonde et sincère gratitude à notre encadrant, Monsieur Lamine FATY, Enseignant-Chercheur au Département Informatique de l'UASZ, pour sa disponibilité, sa rigueur scientifique et son accompagnement bienveillant tout au long de ce projet.")
-    doc.add_paragraph("Nos remerciements s'adressent également aux autorités académiques de l'UASZ, à l'UFR Sciences et Technologies, au corps professoral et administratif, aux acteurs touristiques casamançais et à tous nos camarades de promotion.")
-
+    add_docx_h1(doc, "Remerciements")
+    add_docx_body(doc, "Au terme de ce projet opérationnel de Licence en Ingénierie Informatique à l'Université Assane Seck de Ziguinchor (UASZ), nous rendons grâce à Dieu Tout-Puissant de nous avoir accordé la santé, la force et la persévérance nécessaires pour mener ce travail à son terme.")
+    add_docx_body(doc, "Nous adressons nos remerciements les plus chaleureux et notre profonde reconnaissance à nos familles respectives, en particulier à nos parents, pour leur amour, leurs sacrifices, leur soutien moral et financier indéfectible.")
+    add_docx_body(doc, "Nous remercions également notre encadrant, Monsieur Lamine FATY, Enseignant-Chercheur au Département Informatique de l'UASZ, pour sa disponibilité et ses orientations tout au long de la réalisation de ce projet, ainsi que l'ensemble du corps professoral du Département Informatique et de l'UFR Sciences et Technologies.")
+    add_docx_body(doc, "Enfin, nous exprimons notre gratitude à nos camarades de promotion et à toutes les personnes qui ont contribué par leur soutien à l'aboutissement de ce travail.")
     doc.add_page_break()
 
     # Résumé
-    doc.add_heading("RÉSUMÉ TECHNIQUE & ABSTRACT", level=1)
-    doc.add_heading("Résumé Technique (Français)", level=2)
-    doc.add_paragraph("Ce projet opérationnel porte sur la conception et l'implémentation d'une plateforme logicielle intégrée, multiplateforme (Mobile Android & Responsive Web), dédiée à la découverte géolocalisée et à la réservation de visites touristiques en Casamance. La solution repose sur une architecture 3-tiers découplée associant Flutter (Dart), Spring Boot 3 (Java 21) et MySQL 8 hébergé dans le cloud Aiven avec chiffrement SSL. Le déploiement continu est assuré par Docker sur Render derrière un reverse-proxy Nginx avec SNI. L'application intègre le calcul de distance de Haversine, un formulaire réactif FormState, des paiements simulés Wave/Orange Money, une billetterie QR Code sécurisée et un espace guide dédié avec validation instantanée anti-rejeu.")
-    doc.add_paragraph("Mots-clés : Génie Logiciel, Architecture 3-Tiers, Flutter, Spring Boot 3, MySQL 8, Mode Hors-Ligne, Billetterie QR Code, Formule de Haversine, Agile Scrum, Casamance.")
-
-    doc.add_heading("Technical Abstract (English)", level=2)
-    doc.add_paragraph("This capstone project focuses on the engineering and implementation of an integrated cross-platform mobile and web application dedicated to the digital discovery and booking of cultural tours in Casamance. The system implements a modern 3-Tier architecture: Flutter/Dart for responsive UI and offline resilience (SharedPreferences), Spring Boot 3 and Java 21 for stateless RESTful APIs, and an Aiven-managed MySQL 8 cloud database over enforced SSL tunnels. Delivered features comprise an interactive catalog with Haversine distance calculations, a robust booking engine, mobile money workflows, dynamic tamper-proof QR code tickets, and a dedicated Tour Guide Dashboard with anti-replay validation.")
-    doc.add_paragraph("Keywords : Software Engineering, 3-Tier Architecture, Flutter, Spring Boot, RESTful API, Offline-First Architecture, QR Code Ticketing, Mobile Money, Cultural Heritage, Casamance.")
-
+    add_docx_h1(doc, "Résumé technique")
+    add_docx_body(doc, "Contexte. La Casamance possède un patrimoine culturel, historique et naturel riche, mais sa valorisation reste freinée par la dispersion de l'information, l'instabilité de la connectivité mobile dans certaines zones et une gestion manuelle des réservations.")
+    add_docx_body(doc, "Mission principale. Concevoir et implémenter une application multiplateforme (Android et Web) de découverte géolocalisée des sites touristiques casamançais, de réservation avec paiement mobile simulé (Wave/OM) ou règlement sur place, d'émission de billets QR Code et de validation par les guides.")
+    add_docx_body(doc, "Stack technique. Architecture 3-tiers : Flutter 3 (Dart 3, Material 3, SharedPreferences), API REST Spring Boot 3.2.5 (Java 21, BCrypt, @RestControllerAdvice, contrôle anti-rejeu HTTP 409) et MySQL 8 sur Aiven Cloud, déployés par conteneurs Docker sur Render avec Nginx Alpine.")
+    add_docx_body(doc, "Méthode de gestion de projet. Démarche itérative Agile Scrum, gestion collaborative sur Git (4 branches, 49 commits) et suivi régulier avec l'encadrant.")
     doc.add_page_break()
 
     # Glossaire
-    doc.add_heading("GLOSSAIRE ET SIGLES", level=1)
-    t_g = doc.add_table(rows=1, cols=2)
-    t_g.style = 'Table Grid'
-    t_g.rows[0].cells[0].paragraphs[0].add_run("Sigle / Terme").font.bold = True
-    t_g.rows[0].cells[1].paragraphs[0].add_run("Signification et Définition").font.bold = True
-    
-    sigles = [
-        ("API", "Application Programming Interface (Interface REST HTTP)"),
-        ("BCrypt", "Algorithme de hachage cryptographique pour mots de passe"),
-        ("CRUD", "Create, Read, Update, Delete"),
-        ("DAO / DTO", "Data Access Object / Data Transfer Object"),
-        ("IoC", "Inversion of Control (Injection de dépendances Spring)"),
-        ("JPA", "Jakarta Persistence API (Hibernate ORM)"),
-        ("Offline-First", "Conception garantissant le fonctionnement sans connexion active"),
-        ("QR Code", "Quick Response Code bidimensionnel sécurisé"),
-        ("RACI", "Matrice des responsabilités (Responsible, Accountable, Consulted, Informed)"),
-        ("REST", "Representational State Transfer (Architecture web sans état)"),
-        ("SNI / TLS", "Server Name Indication / Transport Layer Security (Chiffrement SSL)"),
-        ("UASZ", "Université Assane Seck de Ziguinchor"),
-        ("UML", "Unified Modeling Language (OMG)"),
-        ("WCAG", "Web Content Accessibility Guidelines (Normes d'accessibilité)")
-    ]
-    for s_name, s_def in sigles:
-        row = t_g.add_row()
-        row.cells[0].paragraphs[0].add_run(s_name).font.bold = True
-        row.cells[1].paragraphs[0].add_run(s_def)
-
+    add_docx_h1(doc, "Glossaire et sigles")
+    add_docx_table(doc, "Tableau 1 : Glossaire des sigles et termes techniques", ["Sigle / Terme", "Signification"], GLOSSAIRE_ROWS)
     doc.add_page_break()
 
     # Introduction
-    doc.add_heading("INTRODUCTION GÉNÉRALE", level=1)
-    doc.add_heading("1. Contexte du projet", level=2)
-    doc.add_paragraph("Située au sud du Sénégal, la région naturelle de Casamance bénéficie d’un patrimoine touristique exceptionnel combinant sites historiques (Île de Carabane), espaces écotouristiques et sanctuaires culturels. Cependant, le secteur touristique local demeure freiné par la dispersion des informations, l'instabilité de la connectivité dans les îles et la prédominance des encaissements manuels en espèces. La généralisation des smartphones et des paiements mobiles (Wave, Orange Money) offre l'opportunité d'une transformation digitale majeure.")
-    doc.add_heading("2. Problématique technique", level=2)
-    doc.add_paragraph("Comment concevoir et implémenter une architecture logicielle distribuée (Mobile et Web), découplée et sécurisée, capable d’assurer la continuité de service en mode déconnecté (Offline-First), de garantir l’infalsifiabilité des billets numériques par QR Code contre toute réutilisation frauduleuse et de concilier de façon robuste les flux de paiement mobile et au guichet ?")
-    doc.add_heading("3. Objectif du rapport", level=2)
-    doc.add_paragraph("Démontrer l'application méthodique des bonnes pratiques du Génie Logiciel : conduite de projet Agile Scrum, modélisation formelle UML 2.5, architecture 3-tiers découplée, patrons de conception GoF, typage rigoureux Dart 3 / Java 21 et validation par bancs d'essais automatisés.")
-
+    add_docx_h1(doc, "Introduction")
+    add_docx_h2(doc, "1. Contexte du projet")
+    add_docx_body(doc, "La région naturelle de Casamance dispose d'un patrimoine historique et naturel remarquable, mais la dispersion des informations, les réservations manuelles et les coupures réseau compliquent l'accès aux visites. La généralisation des smartphones et du paiement mobile (Wave, Orange Money) offre une opportunité concrète de digitalisation.")
+    add_docx_h2(doc, "2. Problématique technique")
+    add_docx_body(doc, "Comment bâtir une architecture logicielle distribuée (mobile et Web), découplée et sécurisée, capable de maintenir la consultation hors ligne, d'empêcher la double validation d'un billet QR Code et de concilier paiement mobile simulé et règlement sur place ?")
+    add_docx_h2(doc, "3. Objectifs et annonce du plan")
+    add_docx_body(doc, "Ce rapport présente la gestion de projet (Chapitre 1), la spécification et la modélisation UML (Chapitre 2), la conception 3-tiers (Chapitre 3) ainsi que l'implémentation, les captures réelles et les résultats des tests (Chapitre 4).")
     doc.add_page_break()
 
     # Chapitre 1
-    doc.add_heading("CHAPITRE 1 : GESTION DE PROJET ET APPROCHE MÉTHODOLOGIQUE", level=1)
-    doc.add_heading("1.1 Contexte technique du projet", level=2)
-    doc.add_paragraph("Contraintes majeures : hétérogénéité des terminaux (Android et Web), tolérance aux pannes réseau en milieu insulaire et intégrité transactionnelle anti-rejeu.")
-    doc.add_heading("1.2 Méthodologie Agile Scrum", level=2)
-    doc.add_paragraph("Organisation en sept sprints incrémentaux d'une semaine. Utilisation de GitHub pour la gestion du code source, la revue de code croisée et la validation sans conflit des Pull Requests.")
-    
-    if os.path.exists('assets/illustrations/git_pr_review.png'):
-        p_img = doc.add_paragraph()
-        p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_img.add_run().add_picture('assets/illustrations/git_pr_review.png', width=DocxInches(5.5))
-        p_cap = doc.add_paragraph("Figure 1.1 : Revue croisée de code sous GitHub et fusion sans conflit")
-        p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_cap.runs[0].font.size = DocxPt(9)
-        p_cap.runs[0].font.italic = True
-
-    doc.add_heading("1.3 Qualité logicielle et métriques ISO/IEC 25010", level=2)
-    doc.add_paragraph("Activation du mode sound null safety sous Dart, respect strict des conventions Java/Spring, exécution systématique de flutter analyze (0 issue) et règle du Boy Scout.")
-    doc.add_heading("1.4 Justification des choix technologiques", level=2)
-    doc.add_paragraph("Flutter (base unique compilée native), Spring Boot 3 (robustesse, IoC et JPA), MySQL 8 sur Aiven Cloud (intégrité relationnelle et SSL), Docker & Render (automatisation CI/CD).")
-    doc.add_heading("1.5 Répartition des rôles (Matrice RACI)", level=2)
-    doc.add_paragraph("Collé SYLL (Direction architecturale, Backend Spring Boot, API REST, MySQL, Docker/Render/Aiven) et Ndeye Thiamba FAYE (UI/UX Mobile, Réservation FormState, Billetterie QR, Favoris hors-ligne, Espace Guide).")
-
+    add_docx_h1(doc, "Chapitre 1 : Gestion de projet et approche méthodologique")
+    add_docx_h2(doc, "1.1 Contexte technique et méthodologie")
+    add_docx_body(doc, "Le projet répond aux contraintes d'hétérogénéité des terminaux, de résilience hors ligne et d'intégrité des réservations. Il a été conduit selon une approche itérative inspirée d'Agile Scrum avec gestion Git multi-branches (colle-dev, thiamba-dev, develop, main), norme ISO/IEC 25010, sound null safety et analyse statique flutter analyze sans erreur.")
+    add_docx_h2(doc, "1.2 Justification des choix technologiques")
+    add_docx_table(doc, "Tableau 2 : Justification des choix technologiques", ["Domaine", "Choix retenu", "Alternatives écartées", "Justification technique"], TECH_ROWS)
+    add_docx_h2(doc, "1.3 Répartition des rôles et matrice RACI")
+    add_docx_table(doc, "Tableau 3 : Matrice RACI de répartition des responsabilités", ["Activité / Module", "Collé SYLL", "Ndeye Thiamba FAYE", "Encadrant (M. FATY)"], RACI_ROWS)
     doc.add_page_break()
 
     # Chapitre 2
-    doc.add_heading("CHAPITRE 2 : SPÉCIFICATION ET ANALYSE DES BESOINS", level=1)
-    doc.add_heading("2.1 Recueil des besoins", level=2)
-    doc.add_paragraph("Entretiens de terrain menés auprès de guides accrédités à Ziguinchor et Carabane, enquêtes auprès des visiteurs et réunions hebdomadaires d'arbitrage.")
-    doc.add_heading("2.2 Acteurs et User Stories Gherkin", level=2)
-    doc.add_paragraph("Acteurs : Touriste, Guide Touristique, Administrateur. 8 User Stories formalisées (US-01 à US-08) avec critères d'acceptation précis.")
-    doc.add_heading("2.3 Modélisation UML des besoins", level=2)
-
-    def add_docx_fig(path, title, width=5.5):
-        if os.path.exists(path):
-            p = doc.add_paragraph()
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.add_run().add_picture(path, width=DocxInches(width))
-            pc = doc.add_paragraph(title)
-            pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            pc.runs[0].font.size = DocxPt(9)
-            pc.runs[0].font.bold = True
-            pc.runs[0].font.color.rgb = DocxRGBColor(0x14, 0x5C, 0x42)
-
-    add_docx_fig('assets/illustrations/uml_use_case.png', "Figure 2.1 : Diagramme UML global des Cas d'Utilisation du système")
-    add_docx_fig('assets/illustrations/uml_activity_booking.png', "Figure 2.2 : Diagramme d'Activités UML — Processus de Réservation et Paiement", width=4.5)
-    add_docx_fig('assets/illustrations/uml_sequence_booking.png', "Figure 2.3 : Diagramme de Séquence Système — Réservation et Délivrance du Billet QR")
-    add_docx_fig('assets/illustrations/uml_sequence_validation.png', "Figure 2.4 : Diagramme de Séquence Système — Contrôle d'Accès Guide et Anti-Rejeu")
-    add_docx_fig('assets/illustrations/uml_state_machine.png', "Figure 2.5 : Diagramme d'États-Transitions du cycle de vie d'une réservation")
-
+    add_docx_h1(doc, "Chapitre 2 : Spécification et analyse des besoins")
+    add_docx_h2(doc, "2.1 Recueil des besoins, acteurs et User Stories")
+    add_docx_body(doc, "Les besoins ont été recueillis à partir de l'observation du secteur touristique casamançais, de l'analyse de l'existant et des réunions avec l'encadrant. Deux acteurs interagissent dans l'application : le Touriste et le Guide touristique.")
+    add_docx_table(doc, "Tableau 4 : Synthèse des User Stories et critères d'acceptation (Gherkin)", ["ID", "Acteur", "User Story", "Critère d'acceptation (Gherkin)"], US_ROWS)
+    add_docx_table(doc, "Tableau 5 : Spécification des modules fonctionnels (F1 à F6)", ["Code", "Module fonctionnel", "Description détaillée"], FUNC_ROWS)
+    add_docx_h2(doc, "2.2 Modélisation UML des besoins")
+    add_docx_fig(doc, "assets/uml/fig2_1_use_case.png", "Figure 2.1 : Diagramme de cas d'utilisation du système")
+    add_docx_fig(doc, "assets/uml/fig2_2_seq_reservation.png", "Figure 2.2 : Diagramme de séquence — Réservation et affichage du billet QR Code")
+    add_docx_fig(doc, "assets/uml/fig2_3_seq_validation_guide.png", "Figure 2.3 : Diagramme de séquence — Validation d'un billet par le guide et contrôle anti-rejeu")
+    add_docx_fig(doc, "assets/uml/fig2_4_activites_reservation.png", "Figure 2.4 : Diagramme d'activités — Parcours complet de réservation", width_in=4.4)
+    add_docx_fig(doc, "assets/uml/fig2_5_etats_reservation.png", "Figure 2.5 : Diagramme d'états-transitions d'une réservation")
     doc.add_page_break()
 
     # Chapitre 3
-    doc.add_heading("CHAPITRE 3 : CONCEPTION DU SYSTÈME (GÉNIE LOGICIEL)", level=1)
-    doc.add_heading("3.1 Architecture logicielle 3-Tiers et déploiement cloud", level=2)
-    doc.add_paragraph("Découplage strict entre Présentation (Flutter), Métier (Spring Boot 3) et Données (MySQL 8 Aiven SSL).")
-    add_docx_fig('assets/illustrations/uml_architecture_3tiers.png', "Figure 3.1 : Architecture Logicielle 3-Tiers et Déploiement Cloud Sécurisé")
-    add_docx_fig('assets/illustrations/uml_components.png', "Figure 3.2 : Diagramme de Composants du Système Distribué")
-    add_docx_fig('assets/illustrations/uml_class_diagram.png', "Figure 3.4 : Diagramme de Classes Métier Orienté Objet (Modèle de Domaine)")
-
-    doc.add_heading("3.7 Patrons de conception (Design Patterns)", level=2)
-    doc.add_paragraph("Application de 6 patrons : Singleton (connexion HTTP), Factory Method (fromJson), Observer (FormState réactif), DTO (isolation réseau), Repository (Spring Data JPA) et Injection de Dépendances (Spring IoC).")
-
+    add_docx_h1(doc, "Chapitre 3 : Conception du système")
+    add_docx_h2(doc, "3.1 Architecture 3-tiers et diagrammes structurels")
+    add_docx_body(doc, "Le système suit une architecture 3-tiers séparant la couche présentation (Flutter), la couche métier (API Spring Boot 3.2.5) et la couche données (MySQL 8 sur Aiven).")
+    add_docx_fig(doc, "assets/uml/fig3_1_composants.png", "Figure 3.1 : Diagramme de composants du système distribué")
+    add_docx_fig(doc, "assets/uml/fig3_2_packages.png", "Figure 3.2 : Diagramme de packages (Flutter et Spring Boot)")
+    add_docx_table(doc, "Tableau 6 : Organisation réelle des packages frontend et backend", ["Couche", "Packages", "Responsabilité principale"], PKG_ROWS)
+    add_docx_fig(doc, "assets/uml/fig3_3_deploiement.png", "Figure 3.3 : Diagramme de déploiement sur Render et Aiven")
+    add_docx_fig(doc, "assets/uml/fig3_4_classes.png", "Figure 3.4 : Diagramme de classes métier (entités JPA et références logiques)")
+    add_docx_fig(doc, "assets/uml/fig3_5_objets.png", "Figure 3.5 : Diagramme d'objets — Validation d'une visite à l'Île de Carabane")
+    add_docx_table(doc, "Tableau 7 : Patrons de conception appliqués dans le projet", ["Patron", "Catégorie", "Application réelle dans le projet"], PATTERN_ROWS)
     doc.add_page_break()
 
     # Chapitre 4
-    doc.add_heading("CHAPITRE 4 : IMPLÉMENTATION ET TESTS FONCTIONNELS", level=1)
-    doc.add_heading("4.1 Outils et technologies", level=2)
-    doc.add_paragraph("Flutter 3, Dart 3, Spring Boot 3.2.5, Java 21 OpenJDK, MySQL 8, Docker, Postman, VS Code et IntelliJ IDEA.")
-    doc.add_heading("4.2 Galeries d'écrans réels de l'application", level=2)
-
-    add_docx_fig('assets/illustrations/ui_home_mobile.png', "Figure 4.1 : Catalogue mobile et calcul géodésique Haversine", width=3.2)
-    add_docx_fig('assets/illustrations/ui_site_details.png', "Figure 4.2 : Fiche détaillée du site patrimonial (Carabane)", width=3.2)
-    add_docx_fig('assets/illustrations/ui_booking_form.png', "Figure 4.3 : Formulaire réactif FormState et sélection Wave/OM", width=3.2)
-    add_docx_fig('assets/illustrations/ui_qr_ticket.png', "Figure 4.4 : Billetterie numérique et QR Code infalsifiable", width=3.2)
-    add_docx_fig('assets/illustrations/ui_guide_dashboard.png', "Figure 4.5 : Espace Guide officiel, validation anti-rejeu et audit caisse", width=3.2)
-    add_docx_fig('assets/illustrations/ui_desktop_responsive.png', "Figure 4.6 : Interface Web Responsive sur écran large (Desktop)", width=5.5)
-
-    doc.add_heading("4.3 Algorithmes clés", level=2)
-    doc.add_paragraph("1. Formule de Haversine pour le tri par proximité GPS en O(1).\n2. Encodage cryptographique du QR Code et validation atomique anti-rejeu côté contrôleur Spring Boot.")
-    doc.add_heading("4.4 Stratégie de tests", level=2)
-    doc.add_paragraph("Validation par tests unitaires JUnit 5, tests Flutter et grille complète des 10 scénarios fonctionnels (T-01 à T-10) validés avec succès.")
-
+    add_docx_h1(doc, "Chapitre 4 : Implémentation et test fonctionnel")
+    add_docx_h2(doc, "4.1 Captures réelles de l'application déployée")
+    add_docx_fig(doc, "assets/screenshots_real/01_accueil_mobile.png", "Figure 4.1a : Capture mobile — Écran d'accueil", width_in=2.4)
+    add_docx_fig(doc, "assets/screenshots_real/02_catalogue_mobile.png", "Figure 4.1b : Capture mobile — Catalogue filtrable des sites", width_in=2.4)
+    add_docx_fig(doc, "assets/screenshots_real/03_detail_site_mobile.png", "Figure 4.2a : Capture mobile — Fiche détaillée d'un site", width_in=2.4)
+    add_docx_fig(doc, "assets/screenshots_real/04_formulaire_reservation.png", "Figure 4.2b : Capture mobile — Formulaire de réservation FormState", width_in=2.4)
+    add_docx_fig(doc, "assets/screenshots_real/05_espace_guide.png", "Figure 4.3 : Capture mobile — Espace guide et suivi de caisse", width_in=2.4)
+    add_docx_fig(doc, "assets/screenshots_real/06_accueil_desktop.png", "Figure 4.4 : Capture desktop — Interface Web responsive (1280×800)", width_in=5.8)
+    add_docx_h2(doc, "4.2 Algorithmes, gestion des exceptions et résultats des tests")
+    add_docx_body(doc, "La distance géodésique est calculée en O(1) par la formule de Haversine dans LocationService.calculerDistanceKm(). Côté serveur, GlobalExceptionHandler (@RestControllerAdvice) renvoie des réponses JSON structurées (400, 404, 409 anti-rejeu). Les mots de passe sont hachés avec BCrypt.")
+    add_docx_table(doc, "Tableau 8 : Synthèse des tests automatisés et de l'analyse statique exécutés", ["Couche", "Suite / Commande", "Volume", "Périmètre vérifié", "Résultat"], TESTS_AUTO_ROWS)
+    add_docx_table(doc, "Tableau 9 : Scénarios fonctionnels vérifiés sur l'application", ["Réf.", "Scénario", "Comportement attendu", "Constat"], TESTS_FONC_ROWS)
     doc.add_page_break()
 
-    # Conclusion & Annexes
-    doc.add_heading("CONCLUSION GÉNÉRALE & PERSPECTIVES", level=1)
-    doc.add_paragraph("Bilan : Plateforme opérationnelle multiplateforme livrée et déployée avec succès. Perspectives : intégration des API marchandes officielles Wave/OM par webhooks et audioguide multilingue (Diola, Wolof, FR, EN).")
+    # Conclusion & Biblio
+    add_docx_h1(doc, "Conclusion générale")
+    add_docx_body(doc, "Bilan : plateforme mobile et Web déployée sur Render et Aiven, validée par 21 tests automatisés et une analyse statique sans erreur.")
+    add_docx_body(doc, "Limites actuelles : paiements Wave/OM simulés, code PIN guide local (2026), saisie manuelle de la référence sans scanner caméra, tarifs gérés côté client et démarrage à froid Render.")
+    add_docx_body(doc, "Perspectives : authentification JWT par rôle, scanner caméra mobile_scanner, API marchandes Wave/OM, audioguide multilingue (diola, wolof, français, anglais) et interface d'administration Web.")
 
-    doc.add_heading("BIBLIOGRAPHIE ET ANNEXES TECHNIQUES", level=1)
-    doc.add_paragraph("Ouvrages de référence : Sommerville, Pressman, Clean Code (Robert C. Martin), Design Patterns (GoF), Normes ISO/IEC 25010 et 29119.")
-    doc.add_paragraph("Annexe A : Synthèse du déploiement continu Cloud (Render & Aiven).")
-    doc.add_paragraph("Annexe B : Extrait logique de validation anti-rejeu côté contrôleur Spring Boot.")
+    add_docx_h1(doc, "Bibliographie et annexes")
+    add_docx_body(doc, "[1] Sommerville (2016) ; [2] Pressman & Maxim (2020) ; [3] Martin (2008) ; [4] Gamma et al. (1994) ; [5] Schwaber & Sutherland (2020) ; [6] ISO/IEC 25010:2011 ; [7] Sinnott (1984) ; [8-10] Documentations officielles Flutter, Spring Boot 3 et MySQL 8.")
 
-    doc.save(output_docx_path)
-    print(f"[OK] Fichier Word DOCX complet généré avec succès : {output_docx_path}")
+    doc.save(output_path)
+    print(f"[OK] DOCX final généré : {output_path}")
 
 
 if __name__ == "__main__":
-    pdf_out = "Memoire_L3_Informatique_UASZ_Syll_Faye.pdf"
-    docx_out = "Memoire_L3_Informatique_UASZ_Syll_Faye.docx"
-    generate_exact_pdf(pdf_out)
-    generate_matching_docx(docx_out)
-    print("[TERMINE] Le mémoire en PDF et Word avec toutes les illustrations a été construit avec succès !")
+    generate_pdf("Memoire_L3_Informatique_UASZ_Syll_Faye.pdf")
+    generate_docx("Memoire_L3_Informatique_UASZ_Syll_Faye.docx")

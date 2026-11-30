@@ -1,0 +1,25 @@
+@startuml
+object "carabane : Patrimoine" as P {
+  id = 4
+  codePatrimoine = "PAT-CAR-004"
+  nomPatrimoine = "Île Historique de Carabane"
+  latitudePatrimoine = 12.5567
+  longitudePatrimoine = -16.7025
+}
+object "res01 : ReservationMobile" as R {
+  codeReservation = "ZIG-42001"
+  patrimoineId = 4
+  nomTouriste = "Moussa Diop"
+  nombrePersonnes = 2
+  montantTotal = 16000.0
+  modePaiement = "WAVE"
+  statut = "EFFECTUEE"
+}
+object "guide01 : CompteMobile" as G {
+  nomComplet = "Mamadou Lamine Diedhiou"
+  role = "GUIDE"
+  tarifGuideJournalier = 10000.0
+}
+P -- R
+R -- G
+@enduml

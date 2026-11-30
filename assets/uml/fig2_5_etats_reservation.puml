@@ -1,0 +1,12 @@
+@startuml
+[*] --> EN_ATTENTE : mode = SUR_PLACE
+[*] --> CONFIRMEE : paiement Wave / Orange Money
+EN_ATTENTE --> CONFIRMEE : paiement confirmé
+EN_ATTENTE --> EFFECTUEE : encaissement sur place + validation guide
+CONFIRMEE --> EFFECTUEE : validation guide (PUT /statut)
+EN_ATTENTE --> ANNULEE : annulation touriste
+CONFIRMEE --> ANNULEE : annulation touriste
+EFFECTUEE --> [*]
+ANNULEE --> [*]
+note right of EFFECTUEE : Revalidation refusée côté serveur (HTTP 409 Conflict)
+@enduml
